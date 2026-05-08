@@ -29,6 +29,12 @@
       ],
       "separateMultipleMinor": true,
       "separateMinorPatch": true
+    },
+    {
+      "description": "Disable updates for JuniorJPDJ/containers docker-parallel-multiarch-build reusable workflow",
+      "matchDepNames": ["JuniorJPDJ/containers"],
+      "matchManagers": ["github-actions"],
+      "enabled": false
     }
   ],
   "ignoreDeps": [
