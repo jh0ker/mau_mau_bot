@@ -24,12 +24,14 @@ import asyncio
 from types import SimpleNamespace
 
 import pytest
+from pony.orm import db_session
 from telegram import Chat, User
 
 import bot
 import settings
 import utils
 from shared_vars import gm
+from topic import Topic
 
 
 CHAT = Chat(60, 'supergroup', title='Group')
@@ -83,20 +85,25 @@ def _topic_message(user, text='', topic_name='Uno', thread_id=TOPIC):
 
 def _topic_edited(name, thread_id=TOPIC):
     msg = SimpleNamespace(chat=CHAT, message_thread_id=thread_id,
-                          is_topic_message=True, left_chat_member=None,
+                          is_topic_message=thread_id is not None,
+                          left_chat_member=None,
                           forum_topic_edited=SimpleNamespace(name=name))
     return _update(msg, None)
 
 
+def _clear():
+    for index in (gm.chatid_games, gm.games_by_id, gm.userid_players,
+                  gm.userid_current, gm.remind_dict, utils._admin_cache):
+        index.clear()
+    with db_session:
+        Topic.select().delete(bulk=True)
+
+
 @pytest.fixture(autouse=True)
 def clean_state():
-    for index in (gm.chatid_games, gm.games_by_id, gm.userid_players,
-                  gm.userid_current, gm.remind_dict, utils._admin_cache):
-        index.clear()
+    _clear()
     yield
-    for index in (gm.chatid_games, gm.games_by_id, gm.userid_players,
-                  gm.userid_current, gm.remind_dict, utils._admin_cache):
-        index.clear()
+    _clear()
 
 
 @pytest.mark.asyncio
@@ -139,6 +146,21 @@ async def test_renaming_a_topic_renames_its_game():
 
 
 @pytest.mark.asyncio
+async def test_a_rename_carries_over_to_later_games_in_the_topic():
+    await bot.topic_edited(_topic_edited('Uno night'), _context())
+    await bot.topic_edited(_topic_edited('Uno nights'), _context())
+
+    # The creation message still has the name the topic was created with.
+    await bot.new_game(_topic_message(_user(1), '/new', topic_name='Uno'),
+                       _context())
+
+    game = gm.game_for_chat_topic(CHAT.id, TOPIC)
+    assert game.topic_name == 'Uno nights'
+    with db_session:
+        assert Topic.select().count() == 1
+
+
+@pytest.mark.asyncio
 async def test_inline_button_names_the_topic_of_the_current_game():
     user = _user(1)
     other_chat = Chat(61, 'supergroup', title='Elsewhere')
@@ -178,3 +200,11 @@ async def test_game_selection_escapes_markup_in_the_topic_name():
     await bot.select_game(update, context)
 
     assert 'Group › UNO &lt;cards&gt;' in context.bot.edited[0]
+
+
+@pytest.mark.asyncio
+async def test_renaming_general_saves_nothing():
+    await bot.topic_edited(_topic_edited('Lobby', thread_id=None), _context())
+
+    with db_session:
+        assert Topic.select().count() == 0

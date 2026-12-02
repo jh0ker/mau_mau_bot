@@ -23,6 +23,7 @@ import os
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
 
+from pony.orm import db_session
 from telegram import BotCommand, InlineKeyboardMarkup, \
     InlineKeyboardButton, InlineQueryResultsButton, Update
 from telegram.constants import ParseMode
@@ -48,6 +49,7 @@ from results import (add_call_bluff, add_choose_color, add_draw, add_gameinfo,
 from shared_vars import gm, application, update_processor
 from simple_commands import help_handler
 from start_bot import start_bot
+from topic import Topic
 from uno_update_processor import topic_id
 from utils import display_name
 from utils import (answer_async, drain_background_tasks, error,
@@ -69,12 +71,17 @@ def get_thread_id(update):
 def topic_name(message):
     """The name of the forum topic a message was sent in, or None.
 
-    Messages in a topic that reply to nothing else carry the topic's creation
-    message as ``reply_to_message``. It holds the name the topic was created
-    with, so a rename before the game started is missed.
+    A renamed topic's name is in the database. Otherwise it comes from the
+    topic's creation message, which messages in a topic that reply to nothing
+    else carry as ``reply_to_message``.
     """
-    if topic_id(message) is None:
+    thread_id = topic_id(message)
+    if thread_id is None:
         return None
+    with db_session:
+        topic = Topic.get(chat_id=message.chat.id, thread_id=thread_id)
+        if topic is not None:
+            return topic.name
     created = getattr(message.reply_to_message, 'forum_topic_created', None)
     return created.name if created is not None else None
 
@@ -481,12 +488,22 @@ async def status_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def topic_edited(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Keep the name of a renamed topic's game current."""
+    """Save a renamed topic's name, for its running game and later ones."""
     message = update.message
     name = message.forum_topic_edited.name
-    if name is None:  # Only the icon changed.
+    thread_id = topic_id(message)
+    # Games in General use the chat title. A missing name means only the
+    # icon changed.
+    if name is None or thread_id is None:
         return
-    game = gm.game_for_chat_topic(message.chat.id, message.message_thread_id)
+    chat_id = message.chat.id
+    with db_session:
+        topic = Topic.get(chat_id=chat_id, thread_id=thread_id)
+        if topic is None:
+            Topic(chat_id=chat_id, thread_id=thread_id, name=name)
+        else:
+            topic.name = name
+    game = gm.game_for_chat_topic(chat_id, thread_id)
     if game is not None:
         game.topic_name = name
 

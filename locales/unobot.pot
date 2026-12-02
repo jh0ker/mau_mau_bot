@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: uno_bot 1.0\n"
 "Report-Msgid-Bugs-To: uno@jhoeke.de\n"
-"POT-Creation-Date: 2026-12-02 15:05+0100\n"
+"POT-Creation-Date: 2026-12-02 15:30+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -47,7 +47,7 @@ msgstr ""
 msgid "{name} won!"
 msgstr ""
 
-#: actions.py:157 bot.py:146 bot.py:196 bot.py:294 bot.py:374 bot.py:509
+#: actions.py:157 bot.py:153 bot.py:203 bot.py:301 bot.py:381 bot.py:526
 msgid "Game ended!"
 msgstr ""
 
@@ -65,138 +65,138 @@ msgstr ""
 msgid "{name1} didn't bluff! Giving 6 cards to {name2}"
 msgstr ""
 
-#: bot.py:102
+#: bot.py:109
 msgid ""
 "Send this command in a group to be notified when a new game is started there."
 msgstr ""
 
-#: bot.py:140 bot.py:153
+#: bot.py:147 bot.py:160
 msgid ""
 "There is already a game in this chat. End it with /kill before starting a "
 "new one."
 msgstr ""
 
-#: bot.py:165
+#: bot.py:172
 #, python-brace-format
 msgid "A new game has been started in {title}"
 msgstr ""
 
-#: bot.py:171
+#: bot.py:178
 msgid ""
 "Created a new game! Join the game with /join and start the game with /start"
 msgstr ""
 
-#: bot.py:190 bot.py:623 bot.py:653 bot.py:682 bot.py:712
+#: bot.py:197 bot.py:640 bot.py:670 bot.py:699 bot.py:729
 msgid "There is no running game in this chat."
 msgstr ""
 
-#: bot.py:201 bot.py:403 bot.py:636 bot.py:665 bot.py:695 bot.py:726
+#: bot.py:208 bot.py:410 bot.py:653 bot.py:682 bot.py:712 bot.py:743
 #, python-brace-format
 msgid "Only the game creator ({name}) and admin can do that."
 msgstr ""
 
-#: bot.py:221
+#: bot.py:228
 msgid "The lobby is closed"
 msgstr ""
 
-#: bot.py:227 bot.py:334
+#: bot.py:234 bot.py:341
 msgid "No game is running at the moment. Create a new game with /new"
 msgstr ""
 
-#: bot.py:236
+#: bot.py:243
 msgid "You already joined the game. Start the game with /start"
 msgstr ""
 
-#: bot.py:245
+#: bot.py:252
 msgid "There are not enough cards left in the deck for new players to join."
 msgstr ""
 
-#: bot.py:258
+#: bot.py:265
 msgid "Joined the game"
 msgstr ""
 
-#: bot.py:273 bot.py:286
+#: bot.py:280 bot.py:293
 msgid "You are not playing in a game in this group."
 msgstr ""
 
-#: bot.py:305 bot.py:395
+#: bot.py:312 bot.py:402
 #, python-brace-format
 msgid "Okay. Next Player: {name}"
 msgstr ""
 
-#: bot.py:312
+#: bot.py:319
 #, python-brace-format
 msgid "{name} left the game before it started."
 msgstr ""
 
-#: bot.py:342 bot.py:752
+#: bot.py:349 bot.py:769
 msgid ""
 "The game is not started yet. Join the game with /join and start the game "
 "with /start"
 msgstr ""
 
-#: bot.py:363
+#: bot.py:370
 #, python-brace-format
 msgid "Player {name} is not found in the current game."
 msgstr ""
 
-#: bot.py:372 bot.py:384
+#: bot.py:379 bot.py:391
 #, python-brace-format
 msgid "{0} was kicked by {1}"
 msgstr ""
 
-#: bot.py:389
+#: bot.py:396
 msgid "Please reply to the person you want to kick and type /kick again."
 msgstr ""
 
-#: bot.py:414
+#: bot.py:421
 #, python-brace-format
 msgid "{group} (topic {topic})"
 msgstr ""
 
-#: bot.py:436
+#: bot.py:443
 msgid "Game not found."
 msgstr ""
 
-#: bot.py:441
+#: bot.py:448
 msgid "Back to last group"
 msgstr ""
 
-#: bot.py:445
+#: bot.py:452
 msgid "Please switch to the group you selected!"
 msgstr ""
 
-#: bot.py:451
+#: bot.py:458
 #, python-brace-format
 msgid ""
 "Selected group: {group}\n"
 "<b>Make sure that you switch to the correct group!</b>"
 msgstr ""
 
-#: bot.py:515
+#: bot.py:532
 #, python-brace-format
 msgid "Removing {name} from the game"
 msgstr ""
 
-#: bot.py:536
+#: bot.py:553
 msgid "There is no game running in this chat. Create a new one with /new"
 msgstr ""
 
-#: bot.py:542
+#: bot.py:559
 msgid "The game has already started"
 msgstr ""
 
-#: bot.py:547
+#: bot.py:564
 #, python-brace-format
 msgid ""
 "At least {minplayers} players must /join the game before you can start it"
 msgstr ""
 
-#: bot.py:564 bot.py:975
+#: bot.py:581 bot.py:992
 msgid "Make your choice!"
 msgstr ""
 
-#: bot.py:566
+#: bot.py:583
 #, python-brace-format
 msgid ""
 "First player: {name}\n"
@@ -204,73 +204,73 @@ msgid ""
 "Enable multi-translations with /enable_translations"
 msgstr ""
 
-#: bot.py:588 results.py:78
+#: bot.py:605 results.py:78
 msgid ""
 "Not playing right now. Use /new to start a game or /join to join the current "
 "game in this group"
 msgstr ""
 
-#: bot.py:606
+#: bot.py:623
 msgid "Please select the group you want to play in."
 msgstr ""
 
-#: bot.py:629
+#: bot.py:646
 msgid "Closed the lobby. No more players can join this game."
 msgstr ""
 
-#: bot.py:659
+#: bot.py:676
 msgid "Opened the lobby. New players may /join the game."
 msgstr ""
 
-#: bot.py:688
+#: bot.py:705
 msgid "Enabled multi-translations. Disable with /disable_translations"
 msgstr ""
 
-#: bot.py:718
+#: bot.py:735
 msgid ""
 "Disabled multi-translations. Enable them again with /enable_translations"
 msgstr ""
 
-#: bot.py:744
+#: bot.py:761
 msgid "You are not playing in a game in this chat."
 msgstr ""
 
-#: bot.py:769
+#: bot.py:786
 #, python-brace-format
 msgid "Please wait {time} second"
 msgid_plural "Please wait {time} seconds"
 msgstr[0] ""
 msgstr[1] ""
 
-#: bot.py:854
+#: bot.py:871
 #, python-brace-format
 msgid "Current game: {game}"
 msgstr ""
 
-#: bot.py:909
+#: bot.py:926
 msgid "This game has already ended."
 msgstr ""
 
-#: bot.py:914
+#: bot.py:931
 msgid "You are no longer in this game."
 msgstr ""
 
-#: bot.py:926
+#: bot.py:943
 #, python-brace-format
 msgid "Gamemode changed to {mode}"
 msgstr ""
 
-#: bot.py:935
+#: bot.py:952
 #, python-brace-format
 msgid "Cheat attempt by {name}"
 msgstr ""
 
-#: bot.py:973
+#: bot.py:990
 #, python-brace-format
 msgid "Next player: {name}"
 msgstr ""
 
-#: bot.py:988
+#: bot.py:1005
 #, python-brace-format
 msgid "Waiting time for {name} has been reset to {time} seconds"
 msgstr ""
