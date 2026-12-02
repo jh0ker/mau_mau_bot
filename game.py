@@ -48,6 +48,7 @@ class Game(object):
         self.id = uuid.uuid4().hex[:12]
         self.last_card = None
         self.thread_id = None
+        self.topic_name = None
         self.owner = list(ADMIN_LIST) if ADMIN_LIST else []
         self.last_activity = datetime.now()
 

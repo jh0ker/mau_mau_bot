@@ -17,6 +17,7 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
+import html
 import logging
 import os
 from datetime import datetime
@@ -63,6 +64,19 @@ GAME_MODES = ('classic', 'fast', 'wild', 'text')
 def get_thread_id(update):
     """The forum topic the update's message was sent in, or None."""
     return topic_id(update.effective_message)
+
+
+def topic_name(message):
+    """The name of the forum topic a message was sent in, or None.
+
+    Messages in a topic that reply to nothing else carry the topic's creation
+    message as ``reply_to_message``. It holds the name the topic was created
+    with, so a rename before the game started is missed.
+    """
+    if topic_id(message) is None:
+        return None
+    created = getattr(message.reply_to_message, 'forum_topic_created', None)
+    return created.name if created is not None else None
 
 
 async def announce(bot, game, messages):
@@ -140,6 +154,7 @@ async def new_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
                           "End it with /kill before starting a new one."),
                    message_thread_id=thread_id)
         return
+    game.topic_name = topic_name(update.message)
     game.starter = user
     game.owner.append(user.id)
     game.mode = DEFAULT_GAMEMODE
@@ -148,7 +163,7 @@ async def new_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # Subscribers are told once the game exists. The DMs go out in the
     # background so this handler does not hold the chat's lock for them.
     reminder = _("A new game has been started in {title}").format(
-        title=chat.title)
+        title=game_title(game))
     for user_id in gm.remind_dict.pop(chat.id, ()):
         fire_and_forget(send_async(context.bot, user_id, text=reminder))
 
@@ -395,8 +410,11 @@ def game_title(game):
     """Chat title of a game, with the topic when it lives in one."""
     if game.thread_id is None:
         return game.chat.title
-    return _("{group} (topic {topic})").format(group=game.chat.title,
-                                               topic=game.thread_id)
+    if game.topic_name is None:
+        return _("{group} (topic {topic})").format(group=game.chat.title,
+                                                   topic=game.thread_id)
+    return "{group} › {topic}".format(group=game.chat.title,
+                                      topic=game.topic_name)
 
 
 @user_locale
@@ -432,7 +450,7 @@ async def select_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
         message_id=query.message.message_id,
         text=_("Selected group: {group}\n"
                "<b>Make sure that you switch to the correct "
-               "group!</b>").format(group=game_title(game)),
+               "group!</b>").format(group=html.escape(game_title(game))),
         reply_markup=InlineKeyboardMarkup(back),
         parse_mode=ParseMode.HTML)
 
@@ -460,6 +478,17 @@ async def status_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 continue
             with locale_stack(game_locale_stack(game)):
                 await remove_departed_player(context, game, user)
+
+
+async def topic_edited(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Keep the name of a renamed topic's game current."""
+    message = update.message
+    name = message.forum_topic_edited.name
+    if name is None:  # Only the icon changed.
+        return
+    game = gm.game_for_chat_topic(message.chat.id, message.message_thread_id)
+    if game is not None:
+        game.topic_name = name
 
 
 async def remove_departed_player(context, game, user):
@@ -822,7 +851,7 @@ async def reply_to_query(update: Update, context: ContextTypes.DEFAULT_TYPE):
             add_gameinfo(game, results)
 
         if players and game and len(players) > 1:
-            switch = _('Current game: {game}').format(game=game.chat.title)
+            switch = _('Current game: {game}').format(game=game_title(game))
 
     # Re-encode every result_id as <game_id>:<base_id>:<anti_cheat> so the
     # UpdateProcessor can route ChosenInlineResult updates to the right game
@@ -1042,6 +1071,8 @@ def main():
     settings.register()
     application.add_handler(MessageHandler(
         new_msg & filters.StatusUpdate.LEFT_CHAT_MEMBER, status_update))
+    application.add_handler(MessageHandler(
+        new_msg & filters.StatusUpdate.FORUM_TOPIC_EDITED, topic_edited))
     load_stats.register(application, STATS_INTERVAL)
     application.add_error_handler(error)
     application.post_init = post_init
