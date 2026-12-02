@@ -34,10 +34,12 @@ import card as c
 import load_stats
 import settings
 import simple_commands
-from actions import (do_call_bluff, do_draw, do_play_card, do_skip, end_game,
+from actions import (IDLE_SWEEP_INTERVAL, do_call_bluff, do_draw,
+                     do_play_card, do_skip, end_game, end_idle_games,
                      is_action_allowed, start_player_countdown)
-from config import (DEFAULT_GAMEMODE, LOG_FILE, LOG_LEVEL, MIN_PLAYERS,
-                    STALE_GAME_TIMEOUT, STATS_INTERVAL, WAITING_TIME)
+from config import (DEFAULT_GAMEMODE, IDLE_GAME_TIMEOUT, LOG_FILE, LOG_LEVEL,
+                    MIN_PLAYERS, STALE_GAME_TIMEOUT, STATS_INTERVAL,
+                    WAITING_TIME)
 from errors import (AlreadyJoinedError, DeckEmptyError, GameAlreadyRunningError,
                     LobbyClosedError, NoGameInChatError, NotEnoughPlayersError)
 from internationalization import (_, __, game_locale_stack, game_locales,
@@ -1089,6 +1091,10 @@ def main():
     application.add_handler(MessageHandler(
         new_msg & filters.StatusUpdate.FORUM_TOPIC_EDITED, topic_edited))
     load_stats.register(application, STATS_INTERVAL)
+    if IDLE_GAME_TIMEOUT > 0:
+        application.job_queue.run_repeating(
+            end_idle_games, interval=IDLE_SWEEP_INTERVAL,
+            first=IDLE_SWEEP_INTERVAL, name='end_idle_games')
     application.add_error_handler(error)
     application.post_init = post_init
     application.post_stop = post_stop

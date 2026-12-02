@@ -83,8 +83,12 @@ class Game(object):
         self.started = True
         self.last_activity = datetime.now()
 
+    def mark_activity(self):
+        self.last_activity = datetime.now()
+
     def idle_seconds(self):
-        """Seconds since the game started or the turn last changed."""
+        """Seconds since the game was created or started, a player joined,
+        drew or played, or the turn changed."""
         return (datetime.now() - self.last_activity).total_seconds()
 
     def set_mode(self, mode):

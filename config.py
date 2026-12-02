@@ -69,6 +69,9 @@ MIN_PLAYERS = int(os.getenv("MIN_PLAYERS", config.get("min_players", 2)))
 # Seconds without a move after which anyone may /new over a running game.
 # The creator and chat admins can always do so. 0 disables the timeout.
 STALE_GAME_TIMEOUT = int(os.getenv("STALE_GAME_TIMEOUT", config.get("stale_game_timeout", 600)))
+# Seconds without a move after which a game or lobby ends without a message,
+# so abandoned games do not pile up in memory. 0 disables it.
+IDLE_GAME_TIMEOUT = int(os.getenv("IDLE_GAME_TIMEOUT", config.get("idle_game_timeout", 36 * 3600)))
 # Seconds between log lines with update counts, loop lag, games and memory.
 # 0 disables them.
 STATS_INTERVAL = int(os.getenv("STATS_INTERVAL", config.get("stats_interval", 600)))

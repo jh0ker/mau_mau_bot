@@ -54,6 +54,7 @@ class Player(object):
         self.anti_cheat = 0
         self.turn_started = datetime.now()
         self.waiting_time = WAITING_TIME
+        game.mark_activity()
 
     def draw_first_hand(self):
         try:
@@ -111,6 +112,7 @@ class Player(object):
 
     def draw(self):
         """Draws 1+ cards from the deck, depending on the draw counter"""
+        self.game.mark_activity()
         _amount = self.game.draw_counter or 1
 
         try:
@@ -126,6 +128,7 @@ class Player(object):
 
     def play(self, card):
         """Plays a card and removes it from hand"""
+        self.game.mark_activity()
         if card.special == c.DRAW_FOUR:
             # You may only play a +4 if you have no card of the current color
             self.bluffing = self._holds_matching_color()

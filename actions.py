@@ -1,3 +1,4 @@
+import asyncio
 import logging
 
 import card as c
@@ -5,7 +6,7 @@ import card as c
 from telegram.ext import ContextTypes
 from apscheduler.jobstores.base import JobLookupError
 
-from config import TIME_REMOVAL_AFTER_SKIP, MIN_FAST_TURN_TIME
+from config import IDLE_GAME_TIMEOUT, TIME_REMOVAL_AFTER_SKIP, MIN_FAST_TURN_TIME
 from pony.orm import db_session
 from errors import DeckEmptyError, NotEnoughPlayersError
 from internationalization import __, game_locale_stack, locale_stack
@@ -25,6 +26,29 @@ def end_game(game, reason):
     gm.end_game(game)
     fire_and_forget(send_promotion(game.chat, chance=0.15,
                                    message_thread_id=game.thread_id))
+
+
+IDLE_SWEEP_INTERVAL = 3600
+
+
+async def end_idle_games(context: ContextTypes.DEFAULT_TYPE):
+    """Job-queue callback: end every game and lobby without a move for
+    IDLE_GAME_TIMEOUT seconds. It sends nothing, since players who left a
+    game that long ago don't want a message about it."""
+    # Late import to avoid an import cycle at module load.
+    from shared_vars import update_processor
+    for game in list(gm.games_by_id.values()):
+        if game.idle_seconds() < IDLE_GAME_TIMEOUT:
+            continue
+        async with update_processor.serialized((game.chat.id, game.thread_id)):
+            # A move may have come in while this waited for the lock.
+            if (gm.game_by_id(game.id) is not game
+                    or game.idle_seconds() < IDLE_GAME_TIMEOUT):
+                continue
+            logger.info("%s: ended, idle for %.0f hours",
+                        game, game.idle_seconds() / 3600)
+            gm.end_game(game)
+        await asyncio.sleep(0)  # let updates run between games
 
 
 class Countdown(object):
