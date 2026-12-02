@@ -612,7 +612,7 @@ async def start_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
             title = game_title(player.game)
 
             if player is gm.userid_current.get(user_id):
-                title = '- %s -' % title
+                title = '▶️ %s' % title
 
             groups.append(
                 [InlineKeyboardButton(text=title,

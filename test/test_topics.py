@@ -180,6 +180,32 @@ async def test_inline_button_names_the_topic_of_the_current_game():
 
 
 @pytest.mark.asyncio
+async def test_game_switcher_marks_the_current_game():
+    user = _user(1)
+    other_chat = Chat(61, 'supergroup', title='Elsewhere')
+    gm.new_game(other_chat)
+    gm.join_game(user, other_chat)
+    await bot.new_game(_topic_message(user, '/new'), _context())
+    gm.join_game(user, CHAT, thread_id=TOPIC)
+    markups = []
+
+    async def send_message(chat_id, text=None, reply_markup=None, **kwargs):
+        markups.append(reply_markup)
+
+    context = _context()
+    context.bot.send_message = send_message
+    context.args = ['select']
+    private = SimpleNamespace(id=user.id, type='private')
+    msg = SimpleNamespace(chat=private, chat_id=user.id, from_user=user,
+                          message_id=5, message_thread_id=None,
+                          is_topic_message=False, left_chat_member=None)
+    await bot.start_game(_update(msg, user), context)
+
+    titles = [row[0].text for row in markups[0].inline_keyboard]
+    assert titles == ['Elsewhere', '▶️ Group › Uno']
+
+
+@pytest.mark.asyncio
 async def test_game_selection_escapes_markup_in_the_topic_name():
     user = _user(1)
     await bot.new_game(_topic_message(user, '/new', topic_name='UNO <cards>'),
