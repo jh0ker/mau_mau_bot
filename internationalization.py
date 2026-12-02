@@ -205,8 +205,9 @@ def _user_chat_from_update(update):
 
 
 def _game_for_inline_update(update, user):
-    """A chosen result names its game in the result id; an inline query (or
-    a result without a game) refers to the game the user selected."""
+    """A chosen result names its game in the result id and an inline query
+    may name it in the query. Otherwise the update refers to the game the
+    user selected."""
     chosen = update.chosen_inline_result
     if chosen is not None:
         decoded = decode_result_id(chosen.result_id)
@@ -215,5 +216,8 @@ def _game_for_inline_update(update, user):
             if game is not None:
                 return game
 
-    player = gm.userid_current.get(user.id)
+    if update.inline_query is not None:
+        player = gm.player_for_query(user.id, update.inline_query.query)
+    else:
+        player = gm.userid_current.get(user.id)
     return player.game if player is not None else None

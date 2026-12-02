@@ -578,7 +578,7 @@ async def start_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
             # a started game without one.
             start_player_countdown(game, context.job_queue)
 
-            choice = [[InlineKeyboardButton(text=_("Make your choice!"), switch_inline_query_current_chat='')]]
+            choice = [[InlineKeyboardButton(text=_("Make your choice!"), switch_inline_query_current_chat=game.id)]]
             first_message = (
                 __("First player: {name}\n"
                    "Use /close to stop people from joining the game.\n"
@@ -806,17 +806,15 @@ async def reply_to_query(update: Update, context: ContextTypes.DEFAULT_TYPE):
     results = list()
     switch = None
 
-    has_game = False
-    try:
-        user = update.inline_query.from_user
-        user_id = user.id
-        players = gm.userid_players[user_id]
-        player = gm.userid_current[user_id]
+    user = update.inline_query.from_user
+    user_id = user.id
+    player = gm.player_for_query(user_id, update.inline_query.query)
+    has_game = player is not None
+    if has_game:
+        # Typing @bot by hand later should open the game used last.
+        gm.userid_current[user_id] = player
         game = player.game
-        has_game = True
-    except KeyError:
-        players = []
-        player = None
+    else:
         game = None
         add_no_game(results)
 
@@ -867,7 +865,7 @@ async def reply_to_query(update: Update, context: ContextTypes.DEFAULT_TYPE):
         else:
             add_gameinfo(game, results)
 
-        if players and game and len(players) > 1:
+        if len(gm.userid_players.get(user_id, ())) > 1:
             switch = _('Current game: {game}').format(game=game_title(game))
 
     # Re-encode every result_id as <game_id>:<base_id>:<anti_cheat> so the
@@ -989,7 +987,7 @@ async def process_result(update: Update, context: ContextTypes.DEFAULT_TYPE):
         nextplayer_message = (
             __("Next player: {name}", multi=game.translate)
             .format(name=display_name(game.current_player.user)))
-        choice = [[InlineKeyboardButton(text=_("Make your choice!"), switch_inline_query_current_chat='')]]
+        choice = [[InlineKeyboardButton(text=_("Make your choice!"), switch_inline_query_current_chat=game.id)]]
         await send_async(context.bot, chat.id,
                         text=nextplayer_message,
                         reply_markup=InlineKeyboardMarkup(choice),

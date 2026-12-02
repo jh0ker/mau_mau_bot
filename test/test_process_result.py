@@ -72,9 +72,9 @@ def _chosen(user, result_id):
         message=None, callback_query=None, inline_query=None)
 
 
-def _inline_query(user):
+def _inline_query(user, query=''):
     return SimpleNamespace(
-        inline_query=SimpleNamespace(from_user=user, id='q1', query=''),
+        inline_query=SimpleNamespace(from_user=user, id='q1', query=query),
         effective_user=user, effective_chat=None, effective_message=None,
         message=None, callback_query=None, chosen_inline_result=None)
 
@@ -321,6 +321,90 @@ def test_chosen_result_is_attributed_to_the_game_in_its_result_id():
     # A result without a game, and a plain inline query, use the selection.
     assert _user_chat_from_update(_chosen(user, 'none:nogame:0'))[1] is CHAT
     assert _user_chat_from_update(_inline_query(user))[1] is CHAT
+
+    # An inline query from a "Make your choice!" button names its game.
+    assert _user_chat_from_update(
+        _inline_query(user, player_b.game.id))[1] is other_chat
+
+
+def _two_games(user):
+    """``user`` plays in a game here and in one elsewhere, with this one
+    selected. Returns the other game."""
+    _started_game(user, _user(2))
+    other_chat = Chat(21, 'supergroup', title='Other')
+    other = gm.new_game(other_chat)
+    gm.join_game(user, other_chat)
+    gm.join_game(_user(3), other_chat)
+    gm.userid_current[user.id] = gm.player_for_user_in_chat(user, CHAT)
+    return other
+
+
+def _answered_game_ids(context):
+    return {result.id.split(':')[0] for result in context.bot.answered[0]}
+
+
+@pytest.mark.asyncio
+async def test_inline_query_with_a_game_id_opens_that_game_and_selects_it():
+    user = _user(1)
+    other = _two_games(user)
+    context = _context()
+
+    await bot.reply_to_query(_inline_query(user, other.id), context)
+
+    assert _answered_game_ids(context) == {other.id}
+    assert gm.userid_current[user.id].game is other
+
+    # Typing @bot by hand afterwards stays in that game.
+    context = _context()
+    await bot.reply_to_query(_inline_query(user), context)
+    assert _answered_game_ids(context) == {other.id}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('query', ['', 'ended0000000', 'some text'])
+async def test_inline_query_without_a_known_game_id_uses_the_selection(query):
+    user = _user(1)
+    _two_games(user)
+    selected = gm.userid_current[user.id].game
+    context = _context()
+
+    await bot.reply_to_query(_inline_query(user, query), context)
+
+    assert _answered_game_ids(context) == {selected.id}
+
+
+@pytest.mark.asyncio
+async def test_inline_query_for_a_game_the_user_is_not_in_uses_the_selection():
+    user = _user(1)
+    _two_games(user)
+    selected = gm.userid_current[user.id].game
+    stranger_chat = Chat(22, 'supergroup', title='Stranger')
+    strangers = gm.new_game(stranger_chat)
+    gm.join_game(_user(4), stranger_chat)
+    context = _context()
+
+    await bot.reply_to_query(_inline_query(user, strangers.id), context)
+
+    assert _answered_game_ids(context) == {selected.id}
+    assert gm.userid_current[user.id].game is selected
+
+
+@pytest.mark.asyncio
+async def test_make_your_choice_button_carries_the_game_id():
+    game = _started_game(_user(1), _user(2), _user(3))
+    current = game.current_player
+    current.cards = [c.Card(c.RED, '7'), c.Card(c.BLUE, '2')]
+    markups = []
+
+    async def send_message(chat_id, text=None, reply_markup=None, **kwargs):
+        markups.append(reply_markup)
+
+    context = _context()
+    context.bot.send_message = send_message
+    await _act(current, 'r_7', context)
+
+    button = markups[-1].inline_keyboard[0][0]
+    assert button.switch_inline_query_current_chat == game.id
 
 
 @pytest.mark.asyncio

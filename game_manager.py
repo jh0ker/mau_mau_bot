@@ -132,6 +132,20 @@ class GameManager(object):
         """Return the active Game with the given ``game.id`` or ``None``."""
         return self.games_by_id.get(game_id)
 
+    def player_for_query(self, user_id, query):
+        """Return the ``Player`` an inline query is for, or ``None``.
+
+        The "Make your choice!" button puts the game id in the query. Any
+        other query, or the id of a game the user is not in, means the
+        user's current game.
+        """
+        game = self.games_by_id.get(query.strip())
+        if game is not None:
+            for player in game.players:
+                if player.user.id == user_id:
+                    return player
+        return self.userid_current.get(user_id)
+
     def player_for_user_in_chat(self, user, chat, thread_id=None):
         """Return the ``Player`` for ``user`` in the ``(chat, thread_id)`` game.
 
