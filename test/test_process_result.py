@@ -420,3 +420,39 @@ async def test_inline_list_offers_no_draw_to_the_next_player_during_colour_choic
 
     base_ids = [result.id.split(':')[1] for result in context.bot.answered[0]]
     assert 'draw' not in base_ids
+
+
+def _big_hand():
+    """62 cards: three playable on a red 5, the rest greyed out."""
+    return ([c.Card(c.GREEN, '3')] * 30 + [c.Card(c.YELLOW, '9')] * 29
+            + [c.Card(c.RED, '7'), c.Card(c.BLUE, '5'),
+               c.Card(None, None, c.DRAW_FOUR)])
+
+
+@pytest.mark.asyncio
+async def test_inline_list_of_a_big_hand_keeps_every_option_and_playable_card():
+    game = _started_game(_user(1), _user(2))
+    current = game.current_player
+    current.cards = _big_hand()
+    context = _context()
+
+    await bot.reply_to_query(_inline_query(current.user), context)
+
+    results = context.bot.answered[0]
+    base_ids = [result.id.split(':')[1] for result in results]
+    assert len(results) == 50
+    assert base_ids[0] == 'draw'
+    assert base_ids[-1] == 'gameinfo'
+    assert {'r_7', 'b_5', 'draw_four'} <= set(base_ids)
+
+
+@pytest.mark.asyncio
+async def test_inline_list_of_a_big_hand_fits_for_a_waiting_player():
+    game = _started_game(_user(1), _user(2))
+    waiting = game.current_player.next
+    waiting.cards = _big_hand()
+    context = _context()
+
+    await bot.reply_to_query(_inline_query(waiting.user), context)
+
+    assert len(context.bot.answered[0]) == 50

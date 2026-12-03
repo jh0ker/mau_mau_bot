@@ -26,7 +26,7 @@ from logging.handlers import RotatingFileHandler
 from pony.orm import db_session
 from telegram import BotCommand, InlineKeyboardMarkup, \
     InlineKeyboardButton, InlineQueryResultsButton, Update
-from telegram.constants import ParseMode
+from telegram.constants import InlineQueryLimit, ParseMode
 from telegram.ext import InlineQueryHandler, ChosenInlineResultHandler, \
     CommandHandler, MessageHandler, filters, CallbackQueryHandler, ContextTypes
 
@@ -849,13 +849,27 @@ async def reply_to_query(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     add_call_bluff(results, game)
 
                 playable = player.playable_cards()
-                added_ids = list()  # Duplicates are not allowed
-
+                added_ids = set()  # Duplicates are not allowed
+                hand = []
                 for card in sorted(player.cards):
-                    add_card(game, card, results,
-                             can_play=(card in playable and
-                                            str(card) not in added_ids))
-                    added_ids.append(str(card))
+                    hand.append((card, card in playable and
+                                 str(card) not in added_ids))
+                    added_ids.add(str(card))
+
+                # Telegram rejects more than 50 results. Leave out greyed-out
+                # cards from the end of the hand to make room; the + 1 is
+                # the game info.
+                excess = (len(results) + len(hand) + 1
+                          - InlineQueryLimit.RESULTS)
+                for i in reversed(range(len(hand))):
+                    if excess <= 0:
+                        break
+                    if not hand[i][1]:
+                        del hand[i]
+                        excess -= 1
+
+                for card, can_play in hand:
+                    add_card(game, card, results, can_play=can_play)
 
                 add_gameinfo(game, results)
 
@@ -869,6 +883,8 @@ async def reply_to_query(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         if len(gm.userid_players.get(user_id, ())) > 1:
             switch = _('Current game: {game}').format(game=game_title(game))
+
+    del results[InlineQueryLimit.RESULTS:]
 
     # Re-encode every result_id as <game_id>:<base_id>:<anti_cheat> so the
     # UpdateProcessor can route ChosenInlineResult updates to the right game
