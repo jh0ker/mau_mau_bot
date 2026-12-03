@@ -112,13 +112,12 @@ class Game(object):
             self.set_mode(DEFAULT_GAMEMODE)
 
         # The first card should not be a special card
-        while not self.last_card or self.last_card.special:
-            self.last_card = self.deck.draw()
-            # If the card drawn was special, return it to the deck and loop again
-            if self.last_card.special:
-                self.deck.dismiss(self.last_card)
+        card = self.deck.draw()
+        while card.special:
+            self.deck.dismiss(card)
+            card = self.deck.draw()
 
-        self.play_card(self.last_card)
+        self.play_card(card)
 
     def play_card(self, card):
         """
@@ -126,7 +125,8 @@ class Game(object):
         Should be called only from Player.play or on game start to play the
         first card
         """
-        self.deck.dismiss(self.last_card)
+        if self.last_card is not None:
+            self.deck.dismiss(self.last_card)
         self.last_card = card
 
         logger.debug("%s: card %s played", self, card)
