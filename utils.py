@@ -213,7 +213,13 @@ async def get_admin_ids(bot, chat_id):
         ids, timestamp = _admin_cache[chat_id]
         if now - timestamp < _admin_cache_timeout:
             return ids
-    admins = await bot.get_chat_administrators(chat_id)
+    try:
+        admins = await bot.get_chat_administrators(chat_id)
+    except TelegramError as e:
+        # The bot was removed from the chat, for example. Not cached.
+        logger.warning("get_chat_administrators for chat %s failed: %s",
+                       chat_id, e)
+        return []
     ids = [admin.user.id for admin in admins]
     _admin_cache[chat_id] = (ids, now)
     return ids

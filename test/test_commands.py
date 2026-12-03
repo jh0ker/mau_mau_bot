@@ -25,8 +25,10 @@ from types import SimpleNamespace
 
 import pytest
 from telegram import Chat, User
+from telegram.error import BadRequest, Forbidden
 
 import bot
+import simple_commands
 import utils
 from shared_vars import gm
 
@@ -261,3 +263,51 @@ async def test_select_game_with_a_stale_id_answers_the_callback():
     assert context.bot.answered == [('Game not found.', True)]
     assert context.bot.edited == []
     assert gm.userid_current[user.id].game is game_here
+
+
+class RefusingBot(FakeBot):
+    """Every call fails the way Telegram refuses a removed or muted bot."""
+
+    async def send_message(self, chat_id, text=None, **kwargs):
+        raise Forbidden("Forbidden: bot was kicked from the supergroup chat")
+
+    async def get_chat_administrators(self, chat_id):
+        raise Forbidden("Forbidden: bot was kicked from the supergroup chat")
+
+    async def edit_message_text(self, *args, **kwargs):
+        raise BadRequest("Message to edit not found")
+
+
+@pytest.mark.asyncio
+async def test_help_logs_a_refused_send(monkeypatch, caplog):
+    async def no_promotion(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(simple_commands, 'send_promotion', no_promotion)
+    context = SimpleNamespace(bot=RefusingBot())
+    update = _message_update(_user(2))
+    update.message.chat_id = CHAT.id
+
+    await simple_commands.help_handler(update, context)
+
+    assert 'bot was kicked' in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_select_game_survives_a_deleted_game_list():
+    user = _user(5)
+    _lobby(user)
+    other_chat = Chat(51, 'supergroup', title='Elsewhere')
+    game_there = gm.new_game(other_chat)
+    gm.join_game(user, other_chat)
+    context = SimpleNamespace(bot=RefusingBot())
+
+    await bot.select_game(_callback_update(user, game_there.id), context)
+
+    assert gm.userid_current[user.id].game is game_there
+
+
+@pytest.mark.asyncio
+async def test_admin_check_in_a_chat_the_bot_left_is_false_and_not_cached():
+    assert not await utils.user_is_admin(RefusingBot(), CHAT, ADMIN)
+    assert CHAT.id not in utils._admin_cache

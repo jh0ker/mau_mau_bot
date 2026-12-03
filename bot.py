@@ -441,27 +441,30 @@ async def select_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 break
 
     if player is None:
-        await context.bot.answer_callback_query(
-            query.id, text=_("Game not found."), show_alert=True)
+        await safe_call(context.bot.answer_callback_query(
+            query.id, text=_("Game not found."), show_alert=True))
         return
 
     gm.userid_current[user_id] = player
 
     back = [[InlineKeyboardButton(text=_("Back to last group"),
                                   switch_inline_query='')]]
-    await context.bot.answer_callback_query(
+    await safe_call(context.bot.answer_callback_query(
         query.id,
         text=_("Please switch to the group you selected!"),
-        show_alert=False)
+        show_alert=False))
 
-    await context.bot.edit_message_text(
-        chat_id=query.message.chat_id,
+    # The message with the game list may have been deleted, or be too old
+    # for Telegram to show it to bots.
+    chat_id = query.message.chat.id
+    await safe_call(context.bot.edit_message_text(
+        chat_id=chat_id,
         message_id=query.message.message_id,
         text=_("Selected group: {group}\n"
                "<b>Make sure that you switch to the correct "
                "group!</b>").format(group=html.escape(game_title(game))),
         reply_markup=InlineKeyboardMarkup(back),
-        parse_mode=ParseMode.HTML)
+        parse_mode=ParseMode.HTML), chat_id)
 
 
 async def status_update(update: Update, context: ContextTypes.DEFAULT_TYPE):

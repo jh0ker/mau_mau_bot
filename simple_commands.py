@@ -68,9 +68,10 @@ async def help_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
       "<a href=\"https://telegram.me/unobotnews\">update channel</a>"
       " and buy an UNO card game.")
 
-    await context.bot.send_message(
+    await send_async(
+        context.bot,
         update.message.chat_id,
-        help_text,
+        text=help_text,
         parse_mode=ParseMode.HTML,
         disable_web_page_preview=True,
         message_thread_id=topic_id(update.message),
