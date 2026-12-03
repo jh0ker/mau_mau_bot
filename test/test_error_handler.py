@@ -25,6 +25,7 @@
 import logging
 
 import pytest
+from telegram.error import NetworkError
 
 from utils import error
 
@@ -63,3 +64,42 @@ async def test_error_handles_context_without_error_field(caplog):
     assert len(caplog.records) == 1
     # No exc_info expected when there is no exception to attach
     assert caplog.records[0].exc_info is None
+
+
+@pytest.mark.asyncio
+async def test_polling_network_error_is_one_warning_line(caplog):
+    """getUpdates failures reach the handler with no update and no job;
+    PTB retries them."""
+    with caplog.at_level(logging.WARNING, logger='utils'):
+        await error(update=None, context=_FakeContext(NetworkError("Bad Gateway")))
+
+    [rec] = caplog.records
+    assert rec.levelno == logging.WARNING
+    assert rec.exc_info is None
+    assert rec.getMessage() == "Polling for updates failed, retrying: Bad Gateway"
+
+
+@pytest.mark.asyncio
+async def test_network_error_in_a_job_keeps_its_traceback(caplog):
+    context = _FakeContext(NetworkError("Bad Gateway"))
+    context.job = object()
+
+    with caplog.at_level(logging.WARNING, logger='utils'):
+        await error(update=None, context=context)
+
+    [rec] = caplog.records
+    assert rec.levelno == logging.ERROR
+    assert rec.exc_info is not None
+
+
+def test_rate_limiter_errors_are_not_logged(monkeypatch):
+    import bot
+
+    limiter = logging.getLogger('telegram.ext.AIORateLimiter')
+    level = limiter.level
+    monkeypatch.setattr(bot, 'LOG_FILE', None)
+    try:
+        bot.setup_logging()
+        assert not limiter.isEnabledFor(logging.ERROR)
+    finally:
+        limiter.setLevel(level)

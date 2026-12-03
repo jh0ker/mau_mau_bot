@@ -23,7 +23,7 @@ import logging
 import time
 
 from telegram import Update
-from telegram.error import TelegramError
+from telegram.error import NetworkError, TelegramError
 from telegram.ext import ContextTypes
 
 from internationalization import _, __
@@ -131,7 +131,11 @@ async def error(update: object, context: ContextTypes.DEFAULT_TYPE):
     the exception.
     """
     exc = getattr(context, 'error', None) if context is not None else None
-    if exc is not None:
+    if (isinstance(exc, NetworkError) and update is None
+            and getattr(context, 'job', None) is None):
+        # getUpdates failed (Bad Gateway, connection reset); PTB retries.
+        logger.warning("Polling for updates failed, retrying: %s", exc)
+    elif exc is not None:
         logger.error("Unhandled exception in update handler (%s)",
                      _describe_update(update), exc_info=exc)
     else:

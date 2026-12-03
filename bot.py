@@ -1112,6 +1112,9 @@ def setup_logging():
     quiet = max(logging.WARNING, logging.getLogger().level)
     for name in ('httpx', 'httpcore', 'apscheduler'):
         logging.getLogger(name).setLevel(quiet)
+    # Without retries the rate limiter only logs an ERROR with a traceback
+    # for each 429, which safe_call and the error handler log already.
+    logging.getLogger('telegram.ext.AIORateLimiter').setLevel(logging.CRITICAL)
 
 
 def main():
