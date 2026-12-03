@@ -892,22 +892,27 @@ async def reply_to_query(update: Update, context: ContextTypes.DEFAULT_TYPE):
                                  str(card) not in added_ids))
                     added_ids.add(str(card))
 
-                # Telegram rejects more than 50 results. Leave out greyed-out
-                # cards from the end of the hand to make room; the + 1 is
-                # the game info.
+                # Telegram takes 50 results at a time and asks for more when
+                # the player scrolls. Greyed-out cards from the end of the
+                # hand move behind the game info (the + 1), so the first 50
+                # hold every playable card if they fit.
                 excess = (len(results) + len(hand) + 1
                           - InlineQueryLimit.RESULTS)
+                later = []
                 for i in reversed(range(len(hand))):
                     if excess <= 0:
                         break
                     if not hand[i][1]:
-                        del hand[i]
+                        later.insert(0, hand.pop(i))
                         excess -= 1
 
                 for card, can_play in hand:
                     add_card(game, card, results, can_play=can_play)
 
                 add_gameinfo(game, results)
+
+                for card, can_play in later:
+                    add_card(game, card, results, can_play=False)
 
         elif user_id != game.current_player.user.id:
             # Not the current player: show the hand, nothing playable.
@@ -919,8 +924,6 @@ async def reply_to_query(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         if len(gm.userid_players.get(user_id, ())) > 1:
             switch = _('Current game: {game}').format(game=game_title(game))
-
-    del results[InlineQueryLimit.RESULTS:]
 
     # Re-encode every result_id as <game_id>:<base_id>:<anti_cheat> so the
     # UpdateProcessor can route ChosenInlineResult updates to the right game
@@ -936,8 +939,12 @@ async def reply_to_query(update: Update, context: ContextTypes.DEFAULT_TYPE):
     button = None
     if switch:
         button = InlineQueryResultsButton(text=switch, start_parameter='select')
+    # PTB sends the page of 50 that ``offset`` names and the number of the
+    # next one. The offset comes from the client, so only digits pass.
+    offset = update.inline_query.offset
     await answer_async(context.bot, update.inline_query.id, results, cache_time=0,
-                 button=button)
+                       button=button,
+                       current_offset=offset if offset.isdigit() else '')
 
 
 @game_locales

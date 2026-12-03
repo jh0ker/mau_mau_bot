@@ -38,13 +38,16 @@ class FakeBot:
     def __init__(self):
         self.sent = []
         self.answered = []
+        self.offsets = []
 
     async def send_message(self, chat_id, text=None, **kwargs):
         self.sent.append(text)
         await asyncio.sleep(0)
 
-    async def answer_inline_query(self, inline_query_id, results, **kwargs):
+    async def answer_inline_query(self, inline_query_id, results,
+                                  current_offset=None, **kwargs):
         self.answered.append(results)
+        self.offsets.append(current_offset)
 
 
 class FakeJob:
@@ -72,9 +75,10 @@ def _chosen(user, result_id):
         message=None, callback_query=None, inline_query=None)
 
 
-def _inline_query(user, query=''):
+def _inline_query(user, query='', offset=''):
     return SimpleNamespace(
-        inline_query=SimpleNamespace(from_user=user, id='q1', query=query),
+        inline_query=SimpleNamespace(from_user=user, id='q1', query=query,
+                                     offset=offset),
         effective_user=user, effective_chat=None, effective_message=None,
         message=None, callback_query=None, chosen_inline_result=None)
 
@@ -429,8 +433,16 @@ def _big_hand():
                c.Card(None, None, c.DRAW_FOUR)])
 
 
+def _cards(results):
+    """Hand cards in a result list: playable ones by name, greyed-out ones
+    (uuid ids) as 'grey'."""
+    base_ids = [result.id.split(':')[1] for result in results]
+    return [b if len(b) != 32 + 4 else 'grey' for b in base_ids
+            if b not in ('draw', 'gameinfo')]
+
+
 @pytest.mark.asyncio
-async def test_inline_list_of_a_big_hand_keeps_every_option_and_playable_card():
+async def test_first_page_of_a_big_hand_has_every_option_and_playable_card():
     game = _started_game(_user(1), _user(2))
     current = game.current_player
     current.cards = _big_hand()
@@ -440,19 +452,54 @@ async def test_inline_list_of_a_big_hand_keeps_every_option_and_playable_card():
 
     results = context.bot.answered[0]
     base_ids = [result.id.split(':')[1] for result in results]
-    assert len(results) == 50
-    assert base_ids[0] == 'draw'
-    assert base_ids[-1] == 'gameinfo'
-    assert {'r_7', 'b_5', 'draw_four'} <= set(base_ids)
+    assert context.bot.offsets == ['']
+    assert len(results) == 64  # draw, 62 cards, game info
+    first_page = base_ids[:50]
+    assert first_page[0] == 'draw'
+    assert first_page[-1] == 'gameinfo'
+    assert {'r_7', 'b_5', 'draw_four'} <= set(first_page)
+    assert _cards(results[50:]) == ['grey'] * 14
 
 
 @pytest.mark.asyncio
-async def test_inline_list_of_a_big_hand_fits_for_a_waiting_player():
+async def test_playable_cards_beyond_the_first_page_stay_playable():
+    """A bigger deck could give more than 50 playable cards."""
+    game = _started_game(_user(1), _user(2))
+    current = game.current_player
+    every_card = ([c.Card(color, value)
+                   for color in c.COLORS for value in c.VALUES]
+                  + [c.Card(None, None, c.CHOOSE),
+                     c.Card(None, None, c.DRAW_FOUR)])
+    current.cards = every_card + [c.Card(c.BLUE, '3')]
+    current.playable_cards = lambda: every_card
+    context = _context()
+
+    await bot.reply_to_query(_inline_query(current.user), context)
+
+    results = context.bot.answered[0]
+    assert _cards(results) == sorted(str(card) for card in every_card) + ['grey']
+    assert results[-2].id.split(':')[1] == 'gameinfo'
+
+
+@pytest.mark.asyncio
+async def test_inline_list_of_a_big_hand_pages_for_a_waiting_player():
     game = _started_game(_user(1), _user(2))
     waiting = game.current_player.next
     waiting.cards = _big_hand()
     context = _context()
 
-    await bot.reply_to_query(_inline_query(waiting.user), context)
+    await bot.reply_to_query(_inline_query(waiting.user, offset='1'), context)
 
-    assert len(context.bot.answered[0]) == 50
+    assert len(context.bot.answered[0]) == 62
+    assert context.bot.offsets == ['1']
+
+
+@pytest.mark.asyncio
+async def test_inline_offset_from_the_client_must_be_a_number():
+    game = _started_game(_user(1), _user(2))
+    context = _context()
+
+    await bot.reply_to_query(
+        _inline_query(game.current_player.user, offset='x'), context)
+
+    assert context.bot.offsets == ['']
