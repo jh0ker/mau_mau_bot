@@ -24,7 +24,7 @@ from datetime import datetime
 from logging.handlers import RotatingFileHandler
 
 from pony.orm import db_session
-from telegram import BotCommand, InlineKeyboardMarkup, \
+from telegram import BotCommand, Chat, InlineKeyboardMarkup, \
     InlineKeyboardButton, InlineQueryResultsButton, Update
 from telegram.constants import InlineQueryLimit, ParseMode
 from telegram.ext import InlineQueryHandler, ChosenInlineResultHandler, \
@@ -476,7 +476,11 @@ async def status_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if user is None:
         return
 
-    affected = [game for game in gm.games_in_chat(chat.id)
+    # Right after a group became a supergroup, its games may not have moved
+    # to the new id yet.
+    chat_ids = dict.fromkeys((chat.id, update_processor.lock_chat_id(chat.id)))
+    affected = [game for chat_id in chat_ids
+                for game in gm.games_in_chat(chat_id)
                 if any(p.user.id == user.id for p in game.players)]
 
     for game in affected:
@@ -508,6 +512,35 @@ async def topic_edited(update: Update, context: ContextTypes.DEFAULT_TYPE):
     game = gm.game_for_chat_topic(chat_id, thread_id)
     if game is not None:
         game.topic_name = name
+
+
+async def chat_migrated(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Move the games of a group that became a supergroup to its new id.
+
+    Telegram sends one message in the old group (migrate_to_chat_id) and one
+    in the supergroup (migrate_from_chat_id). Both run under the old group's
+    lock (see UnoUpdateProcessor), and whichever comes first moves the games.
+    """
+    message = update.message
+    if message.migrate_to_chat_id is not None:
+        old_id = message.chat.id
+        new_chat = Chat(message.migrate_to_chat_id, Chat.SUPERGROUP,
+                        title=message.chat.title)
+        new_chat.set_bot(context.bot)
+    else:
+        old_id = message.migrate_from_chat_id
+        new_chat = message.chat
+
+    games = gm.games_in_chat(old_id)
+    stuck = gm.move_chat(old_id, new_chat)
+    for game in games:
+        if game in stuck:
+            logger.info("%s: ended, the supergroup %s already has a game",
+                        game, new_chat.id)
+            gm.end_game(game)
+        else:
+            logger.info("%s: moved from chat %s, the group became a "
+                        "supergroup", game, old_id)
 
 
 async def remove_departed_player(context, game, user):
@@ -1106,6 +1139,8 @@ def main():
         new_msg & filters.StatusUpdate.LEFT_CHAT_MEMBER, status_update))
     application.add_handler(MessageHandler(
         new_msg & filters.StatusUpdate.FORUM_TOPIC_EDITED, topic_edited))
+    application.add_handler(MessageHandler(
+        new_msg & filters.StatusUpdate.MIGRATE, chat_migrated))
     load_stats.register(application, STATS_INTERVAL)
     if IDLE_GAME_TIMEOUT > 0:
         application.job_queue.run_repeating(

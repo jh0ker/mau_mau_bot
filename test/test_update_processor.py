@@ -28,7 +28,7 @@ from uno_update_processor import UnoUpdateProcessor, topic_id
 
 
 def _make_message(chat_id, thread_id=None, is_topic_message=None,
-                  left_chat_member=None):
+                  left_chat_member=None, migrate_from_chat_id=None):
     """Minimal Message-like object. A real topic message has both fields set;
     a reply in an ordinary supergroup only has message_thread_id."""
     if is_topic_message is None:
@@ -38,13 +38,16 @@ def _make_message(chat_id, thread_id=None, is_topic_message=None,
         message_thread_id=thread_id,
         is_topic_message=is_topic_message,
         left_chat_member=left_chat_member,
+        migrate_from_chat_id=migrate_from_chat_id,
+        migrate_to_chat_id=None,
     )
 
 
 def _make_message_update(chat_id, thread_id=None, is_topic_message=None,
-                         left_chat_member=None):
+                         left_chat_member=None, migrate_from_chat_id=None):
     """Build a minimal Update-like object with .effective_message set."""
-    msg = _make_message(chat_id, thread_id, is_topic_message, left_chat_member)
+    msg = _make_message(chat_id, thread_id, is_topic_message, left_chat_member,
+                        migrate_from_chat_id)
     return SimpleNamespace(
         message=msg,
         edited_message=None,
@@ -131,6 +134,17 @@ class TestKeyExtraction:
         update = _make_message_update(
             chat_id=123, left_chat_member=SimpleNamespace(id=5))
         assert self.proc._key_for_update(update) is None
+
+    def test_supergroup_migration_message_takes_the_old_group_key(self):
+        update = _make_message_update(chat_id=-1009, migrate_from_chat_id=-9)
+        assert self.proc._key_for_update(update) == (-9, None)
+        assert self.proc._chat_aliases == {-1009: -9}
+
+    def test_old_group_migration_message_aliases_the_supergroup(self):
+        update = _make_message_update(chat_id=-9)
+        update.message.migrate_to_chat_id = -1009
+        assert self.proc._key_for_update(update) == (-9, None)
+        assert self.proc._chat_aliases == {-1009: -9}
 
     def test_callback_query_returns_chat_thread(self):
         update = _make_callback_update(chat_id=999, thread_id=7)
@@ -334,3 +348,20 @@ class TestBackgroundTaskSerialization:
             await proc.shutdown()
 
         assert peak[0] == 1, "background task must serialize with same-key updates"
+
+    @pytest.mark.asyncio
+    async def test_migrated_chat_shares_the_old_groups_locks(self):
+        proc = UnoUpdateProcessor(max_concurrent_updates=4)
+        proc._key_for_update(
+            _make_message_update(chat_id=-1009, migrate_from_chat_id=-9))
+        order = []
+
+        async def hold(key, name):
+            async with proc.serialized(key):
+                order.append(f'{name} in')
+                await asyncio.sleep(0.01)
+                order.append(f'{name} out')
+
+        await asyncio.gather(hold((-9, None), 'old'), hold((-1009, None), 'new'))
+
+        assert order == ['old in', 'old out', 'new in', 'new out']

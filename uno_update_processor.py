@@ -71,6 +71,11 @@ class UnoUpdateProcessor(BaseUpdateProcessor):
     thread_id)`` key. A service message about a member leaving concerns games
     in every topic of the chat, so it runs unkeyed and the handler takes each
     game's lock in turn via :meth:`serialized`.
+
+    A group that becomes a supergroup gets a new chat id, and its games move
+    there. From the first message about the move on, every key in the
+    supergroup takes the old group's lock, so work queued before the move
+    never runs alongside later work for the same game.
     """
 
     def __init__(self, max_concurrent_updates: int,
@@ -78,6 +83,12 @@ class UnoUpdateProcessor(BaseUpdateProcessor):
         super().__init__(max_concurrent_updates=max_concurrent_updates)
         self._locks: dict[GameKey, _KeyLock] = {}
         self._game_resolver = game_resolver
+        self._chat_aliases: dict[int, int] = {}  # supergroup id -> group id
+
+    def lock_chat_id(self, chat_id: int) -> int:
+        """The chat id whose locks ``chat_id`` takes: the old group's id
+        for a supergroup that was a group, else ``chat_id``."""
+        return self._chat_aliases.get(chat_id, chat_id)
 
     @asynccontextmanager
     async def serialized(self, key: GameKey):
@@ -89,6 +100,7 @@ class UnoUpdateProcessor(BaseUpdateProcessor):
         ended games leave nothing behind and a task still inside the block can
         never be joined by another task on a fresh lock for the same key.
         """
+        key = (self.lock_chat_id(key[0]), key[1])
         entry = self._locks.get(key)
         if entry is None:
             entry = self._locks[key] = _KeyLock()
@@ -108,6 +120,15 @@ class UnoUpdateProcessor(BaseUpdateProcessor):
         if msg is not None and msg.chat is not None:
             if msg.left_chat_member is not None:
                 return None
+            # Telegram sends one message in the old group and one in the
+            # supergroup, the supergroup's first. Both run under the old
+            # group's lock. The alias is set here, before waiting for it.
+            if msg.migrate_to_chat_id is not None:
+                self._chat_aliases[msg.migrate_to_chat_id] = msg.chat.id
+                return (msg.chat.id, None)
+            if msg.migrate_from_chat_id is not None:
+                self._chat_aliases[msg.chat.id] = msg.migrate_from_chat_id
+                return (msg.migrate_from_chat_id, None)
             return (msg.chat.id, topic_id(msg))
 
         cir = update.chosen_inline_result

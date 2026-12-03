@@ -120,6 +120,28 @@ class GameManager(object):
 
         self._forget_game(game)
 
+    def move_chat(self, old_chat_id, new_chat):
+        """Move the games and /notify_me list of a group that became the
+        supergroup ``new_chat``.
+
+        Returns the games that could not move because the supergroup already
+        has a game in their topic. They stay under the old id for the caller
+        to end."""
+        stuck = []
+        for game in self.games_in_chat(old_chat_id):
+            if self.game_for_chat_topic(new_chat.id, game.thread_id) is not None:
+                stuck.append(game)
+                continue
+            self._forget_game(game)
+            game.chat = new_chat
+            self.chatid_games.setdefault(new_chat.id, dict())[game.thread_id] = game
+            self.games_by_id[game.id] = game
+
+        reminders = self.remind_dict.pop(old_chat_id, None)
+        if reminders:
+            self.remind_dict.setdefault(new_chat.id, set()).update(reminders)
+        return stuck
+
     def game_for_chat_topic(self, chat_id, thread_id):
         """Return the active Game for ``(chat_id, thread_id)`` or ``None``."""
         return self.chatid_games.get(chat_id, dict()).get(thread_id)
