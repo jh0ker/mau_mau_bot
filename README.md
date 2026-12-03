@@ -23,6 +23,8 @@ A chat (or forum topic) holds one game at a time. `/new` over a lobby that has n
 
 The bot logs to the console. `log_level` (default `INFO`) sets the detail: `INFO` logs game events such as games created, started and ended, players joining and leaving, and failed Telegram requests. `DEBUG` adds every card played and every turn timer. To also write the log to a file, set `log_file` to a path, for example `/app/data/bot.log` in Docker. The bot rotates that file at 10 MB and keeps five old files. Both options can also be set through the `LOG_LEVEL` and `LOG_FILE` environment variables.
 
+For testing, `debug_commands` (or the `DEBUG_COMMANDS` environment variable) adds two commands for players in a running game. `/debug_draw 5` draws five cards, and `/debug_draw max` moves every card but one from the deck to your hand. `/debug_hand r_7 b_skip draw_four` replaces your hand with the named cards (colours `r`, `b`, `g`, `y`; values `0` to `9`, `draw`, `reverse`, `skip`; or `colorchooser` and `draw_four`). Anyone in a game can use them, so leave the option off on a public bot.
+
 Then run the bot with `uv run bot.py`.
 
 To run the tests: `uv run pytest`.

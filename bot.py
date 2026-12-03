@@ -31,15 +31,16 @@ from telegram.ext import InlineQueryHandler, ChosenInlineResultHandler, \
     CommandHandler, MessageHandler, filters, CallbackQueryHandler, ContextTypes
 
 import card as c
+import debug_commands
 import load_stats
 import settings
 import simple_commands
 from actions import (IDLE_SWEEP_INTERVAL, do_call_bluff, do_draw,
                      do_play_card, do_skip, end_game, end_idle_games,
                      is_action_allowed, start_player_countdown)
-from config import (DEFAULT_GAMEMODE, IDLE_GAME_TIMEOUT, LOG_FILE, LOG_LEVEL,
-                    MIN_PLAYERS, STALE_GAME_TIMEOUT, STATS_INTERVAL,
-                    WAITING_TIME)
+from config import (DEBUG_COMMANDS, DEFAULT_GAMEMODE, IDLE_GAME_TIMEOUT,
+                    LOG_FILE, LOG_LEVEL, MIN_PLAYERS, STALE_GAME_TIMEOUT,
+                    STATS_INTERVAL, WAITING_TIME)
 from errors import (AlreadyJoinedError, DeckEmptyError, GameAlreadyRunningError,
                     LobbyClosedError, NoGameInChatError, NotEnoughPlayersError)
 from internationalization import (_, __, game_locale_stack, game_locales,
@@ -1147,6 +1148,9 @@ def main():
     application.add_handler(CommandHandler('skip', skip_player, new_msg))
     application.add_handler(CommandHandler('notify_me', notify_me, new_msg))
     simple_commands.register()
+    if DEBUG_COMMANDS:
+        debug_commands.register()
+        logger.warning("Debug commands are on; never use that on a public bot")
     settings.register()
     application.add_handler(MessageHandler(
         new_msg & filters.StatusUpdate.LEFT_CHAT_MEMBER, status_update))

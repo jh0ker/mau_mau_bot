@@ -48,6 +48,8 @@ DROP_PENDING_UPDATES = os.getenv("DROP_PENDING_UPDATES", config.get("drop_pendin
 # SQLite write-ahead logging. Turn it off for a database on a network
 # filesystem, which WAL does not support.
 SQLITE_WAL = os.getenv("SQLITE_WAL", config.get("sqlite_wal", True))
+# Commands for testing, such as /debug_draw. Never on a public bot.
+DEBUG_COMMANDS = os.getenv("DEBUG_COMMANDS", config.get("debug_commands", False))
 
 if isinstance(OPEN_LOBBY, str):
     OPEN_LOBBY = OPEN_LOBBY.lower() in ("yes", "true", "t", "1")
@@ -60,6 +62,9 @@ if isinstance(DROP_PENDING_UPDATES, str):
 
 if isinstance(SQLITE_WAL, str):
     SQLITE_WAL = SQLITE_WAL.lower() in ("yes", "true", "t", "1")
+
+if isinstance(DEBUG_COMMANDS, str):
+    DEBUG_COMMANDS = DEBUG_COMMANDS.lower() in ("yes", "true", "t", "1")
 
 DEFAULT_GAMEMODE = os.getenv("DEFAULT_GAMEMODE", config.get("default_gamemode", "fast"))
 WAITING_TIME = int(os.getenv("WAITING_TIME", config.get("waiting_time", 120)))
