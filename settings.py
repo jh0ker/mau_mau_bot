@@ -45,7 +45,7 @@ async def show_settings(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     user = message.from_user
     assert user is not None
     with db_session:
-        us = UserSetting.get(id=user.id)
+        us: UserSetting | None = UserSetting.get(id=user.id)
 
         if not us:
             us = UserSetting(id=user.id)
@@ -77,7 +77,7 @@ async def kb_select(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
     if option == '📊':
         with db_session:
-            us = UserSetting.get(id=user.id) or UserSetting(id=user.id)
+            us: UserSetting = UserSetting.get(id=user.id) or UserSetting(id=user.id)
             us.stats = True
         await send_async(
             context.bot,
@@ -101,7 +101,7 @@ async def kb_select(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
     elif option == '❌':
         with db_session:
-            us = UserSetting.get(id=user.id) or UserSetting(id=user.id)
+            us: UserSetting = UserSetting.get(id=user.id) or UserSetting(id=user.id)
             us.stats = False
             us.first_places = 0
             us.games_played = 0
@@ -126,7 +126,7 @@ async def locale_select(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 
     if option in available_locales:
         with db_session:
-            us = UserSetting.get(id=user.id) or UserSetting(id=user.id)
+            us: UserSetting = UserSetting.get(id=user.id) or UserSetting(id=user.id)
             us.lang = option
         user_locale_code.cache_clear()
         _.push(option)

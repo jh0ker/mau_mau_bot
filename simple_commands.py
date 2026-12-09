@@ -156,14 +156,15 @@ async def stats(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user = message.from_user
     assert user is not None
     with db_session:
-        us = UserSetting.get(id=user.id)
+        us: UserSetting | None = UserSetting.get(id=user.id)
         if not us or not us.stats:
             no_stats = True
         else:
             no_stats = False
-            games_played = us.games_played
-            first_places = us.first_places
-            cards_played = us.cards_played
+            # Older rows may hold NULL counters.
+            games_played = us.games_played or 0
+            first_places = us.first_places or 0
+            cards_played = us.cards_played or 0
 
     if no_stats:
         await send_async(

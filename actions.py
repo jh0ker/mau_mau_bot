@@ -179,12 +179,12 @@ def do_play_card(player: Player, card_id: str) -> list[str]:
     messages: list[str] = []
 
     with db_session:
-        us = UserSetting.get(id=user.id)
+        us: UserSetting | None = UserSetting.get(id=user.id)
         if not us:
             us = UserSetting(id=user.id)
 
         if us.stats:
-            us.cards_played += 1
+            us.cards_played = (us.cards_played or 0) + 1
 
     if game.choosing_color:
         messages.append(__("Please choose a color", multi=game.translate))
@@ -198,12 +198,12 @@ def do_play_card(player: Player, card_id: str) -> list[str]:
         )
 
         with db_session:
-            us = UserSetting.get(id=user.id)
+            us: UserSetting | None = UserSetting.get(id=user.id)
             if us and us.stats:
-                us.games_played += 1
+                us.games_played = (us.games_played or 0) + 1
 
                 if game.players_won == 0:
-                    us.first_places += 1
+                    us.first_places = (us.first_places or 0) + 1
 
         game.players_won += 1
         logger.info(
@@ -217,9 +217,11 @@ def do_play_card(player: Player, card_id: str) -> list[str]:
 
             assert game.current_player is not None
             with db_session:
-                us2 = UserSetting.get(id=game.current_player.user.id)
+                us2: UserSetting | None = UserSetting.get(
+                    id=game.current_player.user.id
+                )
                 if us2 and us2.stats:
-                    us2.games_played += 1
+                    us2.games_played = (us2.games_played or 0) + 1
 
             end_game(game, "one player left")
 

@@ -20,14 +20,14 @@ from pony.orm import PrimaryKey, Required
 from database import db
 
 
-class Topic(db.Entity):  # ty: ignore[unsupported-base]  Pony's metaclass
+class Topic(db.Entity):
     """The latest name of a forum topic that was renamed.
 
     Topics that were never renamed have no row; their name comes from the
     topic's creation message.
     """
 
-    chat_id = Required(int, size=64)
-    thread_id = Required(int, size=64)
-    name = Required(str)
+    chat_id: int = Required(int, size=64)
+    thread_id: int = Required(int, size=64)
+    name: str = Required(str)
     PrimaryKey(chat_id, thread_id)

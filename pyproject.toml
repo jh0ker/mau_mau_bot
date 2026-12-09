@@ -57,3 +57,12 @@ include = ["test/**"]
 [tool.ty.overrides.rules]
 # Tests pass duck-typed fakes to handlers on purpose.
 invalid-argument-type = "ignore"
+
+[[tool.ty.overrides]]
+include = ["topic.py", "user_setting.py"]
+
+[tool.ty.overrides.rules]
+# ty cannot see through Pony's metaclass: it does not know the base class, and
+# a field is declared with the type of its value, not of its Pony attribute.
+unsupported-base = "ignore"
+invalid-assignment = "ignore"

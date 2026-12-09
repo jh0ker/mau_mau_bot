@@ -162,7 +162,7 @@ def user_locale_code(user_id: int) -> str:
     update reads it for each player; call ``cache_clear()`` after writing
     ``lang``."""
     with db_session:
-        us = UserSetting.get(id=user_id)
+        us: UserSetting | None = UserSetting.get(id=user_id)
     if us and us.lang and us.lang != 'en':
         return us.lang
     return 'en_US'

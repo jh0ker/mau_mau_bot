@@ -151,7 +151,7 @@ def topic_name(message: Message) -> str | None:
     if thread_id is None:
         return None
     with db_session:
-        topic = Topic.get(chat_id=message.chat.id, thread_id=thread_id)
+        topic: Topic | None = Topic.get(chat_id=message.chat.id, thread_id=thread_id)
         if topic is not None:
             return topic.name
     created = getattr(message.reply_to_message, 'forum_topic_created', None)
@@ -731,7 +731,7 @@ async def topic_edited(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         return
     chat_id = message.chat.id
     with db_session:
-        topic = Topic.get(chat_id=chat_id, thread_id=thread_id)
+        topic: Topic | None = Topic.get(chat_id=chat_id, thread_id=thread_id)
         if topic is None:
             Topic(chat_id=chat_id, thread_id=thread_id, name=name)
         else:
