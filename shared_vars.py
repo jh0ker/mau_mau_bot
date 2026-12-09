@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
@@ -18,14 +17,15 @@
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 
-from config import TOKEN
 import os
+
 from telegram.ext import AIORateLimiter, Application
 
-from database import db
-from game_manager import GameManager
 import topic  # noqa: F401  defines the entity before generate_mapping
 import user_setting  # noqa: F401  defines the entity before generate_mapping
+from config import TOKEN
+from database import db
+from game_manager import GameManager
 from uno_update_processor import UnoUpdateProcessor
 
 db.bind('sqlite', os.getenv('UNO_DB', 'uno.sqlite3'), create_db=True)

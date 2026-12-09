@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
@@ -18,9 +17,9 @@
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 
-import os
 import json
 import logging
+import os
 import sys
 
 try:
@@ -39,7 +38,7 @@ ADMIN_LIST = os.getenv("ADMIN_LIST", config.get("admin_list", None))
 
 if isinstance(ADMIN_LIST, str):
     try:
-        ADMIN_LIST = set(int(x) for x in ADMIN_LIST.split())
+        ADMIN_LIST = {int(x) for x in ADMIN_LIST.split()}
     except ValueError:
         sys.exit(
             "ERROR: ADMIN_LIST contains non-numeric values. Expected space-separated user IDs."

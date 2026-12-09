@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
@@ -23,27 +22,28 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from functools import lru_cache, wraps
 
-from locales import available_locales
 from pony.orm import db_session
-from user_setting import UserSetting
+
+from locales import available_locales
 from result_id import PSEUDO_GAME_ID, decode_result_id
 from shared_vars import gm
 from uno_update_processor import topic_id
+from user_setting import UserSetting
 
 GETTEXT_DOMAIN = 'unobot'
 GETTEXT_DIR = 'locales'
 
-_locale_stack: ContextVar[list] = ContextVar('locale_stack', default=[])
+_locale_stack: ContextVar[list] = ContextVar('locale_stack')
 
 
-class _Underscore(object):
+class _Underscore:
     """Class to emulate flufl.i18n behaviour, but with plural support"""
 
     def __init__(self):
         # A locale without a compiled .mo file (e.g. a checkout where
         # locales/compile.sh has not run) falls back to the untranslated text.
         self.translators = {}
-        for locale in available_locales.keys():
+        for locale in available_locales:
             if locale == 'en_US':  # No translation file for en_US
                 continue
             path = gettext.find(GETTEXT_DOMAIN, GETTEXT_DIR, languages=[locale])
@@ -83,7 +83,7 @@ class _Underscore(object):
             else:
                 locale = 'en_US'
 
-        if locale not in self.translators.keys():
+        if locale not in self.translators:
             if n == 1:
                 return singular
             else:
@@ -108,7 +108,7 @@ def __(singular, plural=None, n=1, multi=False):
     if not multi or not stack:
         return _(singular, plural, n, 'en_US')
 
-    translations = list()
+    translations = []
     for locale in stack:
         translation = _(singular, plural, n, locale)
 

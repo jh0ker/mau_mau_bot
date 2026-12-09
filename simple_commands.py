@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
@@ -17,17 +16,17 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
+from pony.orm import db_session
 from telegram import Update
 from telegram.constants import ParseMode
 from telegram.ext import CommandHandler, ContextTypes, filters
 
-from pony.orm import db_session
-from user_setting import UserSetting
-from utils import send_async
-from shared_vars import application
-from uno_update_processor import topic_id
 from internationalization import _, user_locale
 from promotions import send_promotion
+from shared_vars import application
+from uno_update_processor import topic_id
+from user_setting import UserSetting
+from utils import send_async
 
 
 @user_locale
@@ -170,7 +169,7 @@ async def stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
             message_thread_id=topic_id(update.message),
         )
     else:
-        stats_text = list()
+        stats_text = []
 
         n = games_played
         stats_text.append(

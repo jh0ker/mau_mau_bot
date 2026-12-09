@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
@@ -18,16 +17,16 @@
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 
-from telegram import ReplyKeyboardMarkup, Update
-from telegram.ext import CommandHandler, filters, MessageHandler, ContextTypes
-
 from pony.orm import db_session
-from utils import send_async
+from telegram import ReplyKeyboardMarkup, Update
+from telegram.ext import CommandHandler, ContextTypes, MessageHandler, filters
+
+from internationalization import _, user_locale, user_locale_code
+from locales import available_locales
+from shared_vars import application
 from uno_update_processor import topic_id
 from user_setting import UserSetting
-from shared_vars import application
-from locales import available_locales
-from internationalization import _, user_locale, user_locale_code
+from utils import send_async
 
 
 @user_locale

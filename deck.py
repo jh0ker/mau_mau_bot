@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
@@ -25,12 +24,12 @@ from card import Card
 from errors import DeckEmptyError
 
 
-class Deck(object):
+class Deck:
     """This class represents a deck of cards"""
 
     def __init__(self):
-        self.cards = list()
-        self.graveyard = list()
+        self.cards = []
+        self.graveyard = []
 
     def shuffle(self):
         """Shuffles the deck"""
@@ -62,7 +61,7 @@ class Deck(object):
         for color in c.COLORS:
             for value in c.VALUES:
                 self.cards.append(Card(color, value))
-                if not value == c.ZERO:
+                if value != c.ZERO:
                     self.cards.append(Card(color, value))
         for special in c.SPECIALS:
             for _ in range(4):

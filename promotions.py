@@ -6,7 +6,6 @@ import random
 
 from utils import safe_call
 
-
 # Promotion messages and their weights
 PROMOTIONS = {
     """

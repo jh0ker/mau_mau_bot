@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
@@ -27,8 +26,6 @@ preview, no-game placeholder).
 """
 
 from dataclasses import dataclass
-from typing import Optional
-
 
 PSEUDO_GAME_ID = 'none'
 
@@ -57,7 +54,7 @@ def encode_results_list(results, *, game_id: str, anti_cheat: int) -> None:
             result.id = prefix + result.id + suffix
 
 
-def decode_result_id(result_id: str) -> Optional[DecodedResult]:
+def decode_result_id(result_id: str) -> DecodedResult | None:
     if not result_id:
         return None
     parts = result_id.split(':', 2)

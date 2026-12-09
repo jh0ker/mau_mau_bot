@@ -30,6 +30,10 @@ asyncio_default_fixture_loop_scope = "function"
 [tool.ruff.format]
 quote-style = "preserve"
 
+[tool.ruff.lint]
+# Merging if-branches with the same body hides which rule each branch checks.
+ignore = ["SIM114"]
+
 [tool.ty.environment]
 python-platform = "linux"
 

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
@@ -20,9 +19,8 @@
 
 import unittest
 
-from telegram import User, Chat
+from telegram import Chat, User
 
-from game_manager import GameManager
 from errors import (
     AlreadyJoinedError,
     GameAlreadyRunningError,
@@ -30,6 +28,7 @@ from errors import (
     NoGameInChatError,
     NotEnoughPlayersError,
 )
+from game_manager import GameManager
 
 
 class Test(unittest.TestCase):

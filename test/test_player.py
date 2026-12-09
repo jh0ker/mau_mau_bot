@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
@@ -20,9 +19,9 @@
 
 import unittest
 
+import card as c
 from game import Game
 from player import Player
-import card as c
 
 
 class Test(unittest.TestCase):
@@ -146,7 +145,7 @@ class Test(unittest.TestCase):
             c.Card(None, None, c.CHOOSE),
         ]
 
-        expected = list()
+        expected = []
 
         self.assertListEqual(p.playable_cards(), expected)
 

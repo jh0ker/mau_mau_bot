@@ -1,13 +1,12 @@
 import asyncio
 import logging
 
-import card as c
-
-from telegram.ext import ContextTypes
 from apscheduler.jobstores.base import JobLookupError
-
-from config import IDLE_GAME_TIMEOUT, TIME_REMOVAL_AFTER_SKIP, MIN_FAST_TURN_TIME
 from pony.orm import db_session
+from telegram.ext import ContextTypes
+
+import card as c
+from config import IDLE_GAME_TIMEOUT, MIN_FAST_TURN_TIME, TIME_REMOVAL_AFTER_SKIP
 from errors import DeckEmptyError, NotEnoughPlayersError
 from internationalization import __, game_locale_stack, locale_stack
 from promotions import send_promotion
@@ -55,7 +54,7 @@ async def end_idle_games(context: ContextTypes.DEFAULT_TYPE):
         await asyncio.sleep(0)  # let updates run between games
 
 
-class Countdown(object):
+class Countdown:
     player = None
     job_queue = None
     locales = None
@@ -106,8 +105,7 @@ def do_skip(player):
     if skipped_player.waiting_time > 0:
         skipped_player.anti_cheat += 1
         skipped_player.waiting_time -= TIME_REMOVAL_AFTER_SKIP
-        if skipped_player.waiting_time < 0:
-            skipped_player.waiting_time = 0
+        skipped_player.waiting_time = max(skipped_player.waiting_time, 0)
 
         try:
             skipped_player.draw()
@@ -279,8 +277,7 @@ def start_player_countdown(game, job_queue):
     player = game.current_player
     time = player.waiting_time
 
-    if time < MIN_FAST_TURN_TIME:
-        time = MIN_FAST_TURN_TIME
+    time = max(time, MIN_FAST_TURN_TIME)
 
     if game.mode == 'fast':
         if game.job:

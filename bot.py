@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
@@ -27,20 +26,20 @@ from pony.orm import db_session
 from telegram import (
     BotCommand,
     Chat,
-    InlineKeyboardMarkup,
     InlineKeyboardButton,
+    InlineKeyboardMarkup,
     InlineQueryResultsButton,
     Update,
 )
 from telegram.constants import InlineQueryLimit, ParseMode
 from telegram.ext import (
-    InlineQueryHandler,
+    CallbackQueryHandler,
     ChosenInlineResultHandler,
     CommandHandler,
+    ContextTypes,
+    InlineQueryHandler,
     MessageHandler,
     filters,
-    CallbackQueryHandler,
-    ContextTypes,
 )
 
 import card as c
@@ -89,27 +88,27 @@ from internationalization import (
 from result_id import PSEUDO_GAME_ID, decode_result_id, encode_results_list
 from results import (
     add_call_bluff,
+    add_card,
     add_choose_color,
     add_draw,
     add_gameinfo,
+    add_mode_classic,
+    add_mode_fast,
+    add_mode_text,
+    add_mode_wild,
     add_no_game,
     add_not_started,
     add_other_cards,
     add_pass,
-    add_card,
-    add_mode_classic,
-    add_mode_fast,
-    add_mode_wild,
-    add_mode_text,
 )
-from shared_vars import gm, application, update_processor
+from shared_vars import application, gm, update_processor
 from simple_commands import help_handler
 from start_bot import start_bot
 from topic import Topic
 from uno_update_processor import topic_id
-from utils import display_name
 from utils import (
     answer_async,
+    display_name,
     drain_background_tasks,
     error,
     fire_and_forget,
@@ -120,7 +119,6 @@ from utils import (
     user_is_creator,
     user_is_creator_or_admin,
 )
-
 
 logger = logging.getLogger(__name__)
 
@@ -508,10 +506,8 @@ async def kick_player(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 await send_async(
                     context.bot,
                     chat.id,
-                    text=_(
-                        "Player {name} is not found in the current game.".format(
-                            name=display_name(kicked)
-                        )
+                    text=_("Player {name} is not found in the current game.").format(
+                        name=display_name(kicked)
                     ),
                     reply_to_message_id=update.message.message_id,
                     message_thread_id=game.thread_id,
@@ -523,10 +519,8 @@ async def kick_player(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 await send_async(
                     context.bot,
                     chat.id,
-                    text=_(
-                        "{0} was kicked by {1}".format(
-                            display_name(kicked), display_name(user)
-                        )
+                    text=_("{0} was kicked by {1}").format(
+                        display_name(kicked), display_name(user)
                     ),
                     message_thread_id=game.thread_id,
                 )
@@ -547,10 +541,8 @@ async def kick_player(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await send_async(
                 context.bot,
                 chat.id,
-                text=_(
-                    "{0} was kicked by {1}".format(
-                        display_name(kicked), display_name(user)
-                    )
+                text=_("{0} was kicked by {1}").format(
+                    display_name(kicked), display_name(user)
                 ),
                 message_thread_id=game.thread_id,
             )
@@ -597,7 +589,7 @@ def game_title(game):
         return _("{group} (topic {topic})").format(
             group=game.chat.title, topic=game.thread_id
         )
-    return "{group} › {topic}".format(group=game.chat.title, topic=game.topic_name)
+    return f"{game.chat.title} › {game.topic_name}"
 
 
 @user_locale
@@ -609,7 +601,7 @@ async def select_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
     game = gm.game_by_id(query.data) if query.data else None
     player = None
     if game is not None:
-        for candidate in gm.userid_players.get(user_id, list()):
+        for candidate in gm.userid_players.get(user_id, []):
             if candidate.game is game:
                 player = candidate
                 break
@@ -866,7 +858,7 @@ async def start_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     elif context.args and context.args[0] == 'select':
         user_id = update.message.from_user.id
-        players = gm.userid_players.get(user_id, list())
+        players = gm.userid_players.get(user_id, [])
 
         if not players:
             await send_async(
@@ -880,12 +872,12 @@ async def start_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )
             return
 
-        groups = list()
+        groups = []
         for player in players:
             title = game_title(player.game)
 
             if player is gm.userid_current.get(user_id):
-                title = '▶️ %s' % title
+                title = f'▶️ {title}'
 
             groups.append(
                 [InlineKeyboardButton(text=title, callback_data=player.game.id)]
@@ -1131,7 +1123,7 @@ async def reply_to_query(update: Update, context: ContextTypes.DEFAULT_TYPE):
     Handler for inline queries.
     Builds the result list for inline queries and answers to the client.
     """
-    results = list()
+    results = []
     switch = None
 
     user = update.inline_query.from_user
@@ -1290,7 +1282,7 @@ async def process_result(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await send_async(
             context.bot,
             chat.id,
-            text=__("Gamemode changed to {mode}".format(mode=mode)),
+            text=__("Gamemode changed to {mode}").format(mode=mode),
             message_thread_id=game.thread_id,
         )
         return

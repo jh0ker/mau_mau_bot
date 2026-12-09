@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
@@ -22,23 +21,22 @@
 
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
-from typing import Awaitable, Callable, Optional, Tuple
 
 from telegram import Update
 from telegram.ext import BaseUpdateProcessor
 
 from result_id import PSEUDO_GAME_ID, decode_result_id
 
-
 logger = logging.getLogger(__name__)
 
 
-GameKey = Tuple[int, Optional[int]]
-GameResolver = Callable[[str], Optional[GameKey]]
+GameKey = tuple[int, int | None]
+GameResolver = Callable[[str], GameKey | None]
 
 
-def topic_id(message) -> Optional[int]:
+def topic_id(message) -> int | None:
     """The forum topic a message was sent in, or ``None``.
 
     Telegram also fills ``message_thread_id`` for replies in ordinary
@@ -79,7 +77,7 @@ class UnoUpdateProcessor(BaseUpdateProcessor):
     """
 
     def __init__(
-        self, max_concurrent_updates: int, game_resolver: Optional[GameResolver] = None
+        self, max_concurrent_updates: int, game_resolver: GameResolver | None = None
     ):
         super().__init__(max_concurrent_updates=max_concurrent_updates)
         self._locks: dict[GameKey, _KeyLock] = {}
@@ -114,7 +112,7 @@ class UnoUpdateProcessor(BaseUpdateProcessor):
             if entry.users == 0 and self._locks.get(key) is entry:
                 del self._locks[key]
 
-    def _key_for_update(self, update) -> Optional[GameKey]:
+    def _key_for_update(self, update) -> GameKey | None:
         # update.effective_message covers Message, EditedMessage and the
         # CallbackQuery.message case in a single attribute lookup.
         msg = update.effective_message

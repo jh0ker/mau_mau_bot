@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
@@ -78,7 +77,7 @@ def list_subtract(list1, list2):
     for x in list2:
         list1.remove(x)
 
-    return list(sorted(list1))
+    return sorted(list1)
 
 
 def display_name(user):

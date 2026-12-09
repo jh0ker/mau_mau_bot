@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
@@ -28,10 +27,10 @@ from telegram import Chat, User
 from telegram.error import BadRequest, Forbidden
 
 import bot
+import internationalization
 import simple_commands
 import utils
 from shared_vars import gm
-
 
 CHAT = Chat(50, 'supergroup', title='Group')
 
@@ -233,6 +232,27 @@ async def test_kick_removes_the_replied_to_player():
 
     assert victim.id not in _ids(game)
     assert any('was kicked by' in text for text in context.bot.sent)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ('players', 'kicked', 'expected'),
+    [
+        ((2, 3, 4), 2, 'user2, user1 tarafından atıldı!'),
+        ((2,), 2, 'user2, user1 tarafından atıldı!'),
+        ((2, 3), 7, 'Oyuncu user7 mevcut oyunda bulunamadı.'),
+    ],
+    ids=['kicked', 'game-ending', 'not-found'],
+)
+async def test_kick_messages_are_translated(monkeypatch, players, kicked, expected):
+    monkeypatch.setattr(internationalization, 'user_locale_code', lambda _: 'tr_TR')
+    _started(*(_user(n) for n in players))
+    reply = SimpleNamespace(from_user=_user(kicked), forum_topic_created=None)
+    context = _context()
+
+    await bot.kick_player(_message_update(CREATOR, reply_to=reply), context)
+
+    assert context.bot.sent[0] == expected
 
 
 @pytest.mark.asyncio

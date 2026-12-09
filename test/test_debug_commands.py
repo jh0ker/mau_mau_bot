@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
@@ -89,8 +88,10 @@ async def test_draw_max_leaves_one_card_in_the_deck():
     assert len(game.deck.cards) == 1
     assert len(player.cards) == 7 + in_deck - 1
     assert context.bot.sent == [
-        f"Debug: user1 drew {in_deck - 1} cards and holds "
-        f"{6 + in_deck}. 1 left in the deck."
+        (
+            f"Debug: user1 drew {in_deck - 1} cards and holds "
+            f"{6 + in_deck}. 1 left in the deck."
+        )
     ]
 
 

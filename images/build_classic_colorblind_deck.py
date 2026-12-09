@@ -22,7 +22,10 @@ def overlay_image(color, number):
     base = CLASSIC_DIR / "png" / f"{color}_{number}.png"
     overlay = COLORBLIND_OVERLAY_DIR / f"{color}.png"
     out = COLORBLIND_DIR / "png" / f"{color}_{number}.png"
-    run(["magick", "convert", str(base), str(overlay), "-composite", str(out)])
+    run(
+        ["magick", "convert", str(base), str(overlay), "-composite", str(out)],
+        check=True,
+    )
 
 
 def create_not_playable(card):
@@ -42,7 +45,8 @@ def create_not_playable(card):
             str(overlay),
             "-composite",
             str(out),
-        ]
+        ],
+        check=True,
     )
 
 
@@ -60,13 +64,17 @@ def convert_png_to_webp(suffix):
                     "-define",
                     "webp:lossless=true",
                     str(webp),
-                ]
+                ],
+                check=True,
             )
 
     for special in SPECIALS:
         png = COLORBLIND_DIR / f"png{suffix}" / f"{special}.png"
         webp = COLORBLIND_DIR / f"webp{suffix}" / f"{special}.webp"
-        run(["magick", "convert", str(png), "-define", "webp:lossless=true", str(webp)])
+        run(
+            ["magick", "convert", str(png), "-define", "webp:lossless=true", str(webp)],
+            check=True,
+        )
 
 
 def main():

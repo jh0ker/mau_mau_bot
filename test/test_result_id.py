@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
@@ -20,10 +19,10 @@
 
 from result_id import (
     PSEUDO_GAME_ID,
-    encode_result_id,
-    decode_result_id,
-    encode_results_list,
     DecodedResult,
+    decode_result_id,
+    encode_result_id,
+    encode_results_list,
 )
 
 

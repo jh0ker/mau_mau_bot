@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
@@ -31,7 +30,6 @@ from telegram import Chat, User
 import bot
 import utils
 from shared_vars import gm
-
 
 CHAT = Chat(40, 'supergroup', title='Group')
 

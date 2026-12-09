@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
@@ -25,12 +24,14 @@ from uuid import uuid4
 from telegram import (
     InlineQueryResultArticle,
     InputTextMessageContent,
+)
+from telegram import (
     InlineQueryResultCachedSticker as Sticker,
 )
 
 import card as c
-from utils import display_color, display_color_group, display_name
 from internationalization import _, __
+from utils import display_color, display_color_group, display_name
 
 
 def add_choose_color(results, game):
