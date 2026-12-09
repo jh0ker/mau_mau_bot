@@ -54,6 +54,7 @@ import settings
 import simple_commands
 from actions import (
     IDLE_SWEEP_INTERVAL,
+    deck_messages,
     do_call_bluff,
     do_draw,
     do_play_card,
@@ -69,6 +70,7 @@ from config import (
     IDLE_GAME_TIMEOUT,
     LOG_FILE,
     LOG_LEVEL,
+    MAX_PLAYERS,
     MIN_PLAYERS,
     STALE_GAME_TIMEOUT,
     STATS_INTERVAL,
@@ -78,6 +80,7 @@ from errors import (
     AlreadyJoinedError,
     DeckEmptyError,
     GameAlreadyRunningError,
+    GameFullError,
     LobbyClosedError,
     NoGameInChatError,
     NotEnoughPlayersError,
@@ -341,6 +344,8 @@ async def join_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await help_handler(update, context)
         return
 
+    game = _game_in_chat(chat.id, thread_id)
+    decks_before = game.deck.decks if game else 0
     try:
         gm.join_game(user, chat, thread_id=thread_id)
 
@@ -388,6 +393,19 @@ async def join_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         )
         return
 
+    except GameFullError:
+        game = _game_in_chat(chat.id, thread_id)
+        await send_async(
+            context.bot,
+            chat.id,
+            text=_("The game is full. At most {max} players can join.").format(
+                max=MAX_PLAYERS
+            ),
+            reply_to_message_id=message.message_id,
+            message_thread_id=game.thread_id if game else thread_id,
+        )
+        return
+
     # Success — confirm in the topic of the game the player just joined
     player = gm.player_for_user_in_chat(user, chat, thread_id=thread_id)
     game_thread = player.game.thread_id if player else thread_id
@@ -400,6 +418,13 @@ async def join_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         reply_to_message_id=message.message_id,
         message_thread_id=game_thread,
     )
+    if player:
+        with locale_stack(game_locale_stack(player.game)):
+            notices = deck_messages(player.game, decks_before)
+        for notice in notices:
+            await send_async(
+                context.bot, chat.id, text=notice, message_thread_id=game_thread
+            )
 
 
 @user_locale
@@ -887,6 +912,15 @@ async def start_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
                 "Enable multi-translations with /enable_translations",
                 multi=game.translate,
             ).format(name=display_name(game.current_player.user))
+            if game.deck.decks > 1:
+                first_message = (
+                    __(
+                        "{decks} decks are in play for this many players.",
+                        multi=game.translate,
+                    ).format(decks=game.deck.decks)
+                    + "\n"
+                    + first_message
+                )
 
             await safe_call(
                 context.bot.send_sticker(

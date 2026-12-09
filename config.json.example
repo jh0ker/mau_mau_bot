@@ -10,6 +10,7 @@
     "time_removal_after_skip": 20,
     "min_fast_turn_time": 15,
     "min_players": 2,
+    "max_decks": 4,
     "stale_game_timeout": 600,
     "idle_game_timeout": 129600,
     "stats_interval": 600,

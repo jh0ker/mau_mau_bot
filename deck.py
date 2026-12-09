@@ -19,6 +19,7 @@ from random import shuffle
 
 import card as c
 from card import Card
+from config import MAX_DECKS
 from errors import DeckEmptyError
 
 
@@ -28,6 +29,9 @@ class Deck:
     def __init__(self) -> None:
         self.cards: list[Card] = []
         self.graveyard: list[Card] = []
+        self.wild = False
+        # Card sets added so far, up to MAX_DECKS.
+        self.decks = 0
 
     def shuffle(self) -> None:
         """Shuffles the deck"""
@@ -44,6 +48,12 @@ class Deck:
                     self.cards.append(self.graveyard.pop())
                 self.shuffle()
                 return self.draw()
+            elif 0 < self.decks < MAX_DECKS:
+                if self.wild:
+                    self._fill_wild_()
+                else:
+                    self._fill_classic_()
+                return self.draw()
             else:
                 raise DeckEmptyError()
 
@@ -54,8 +64,9 @@ class Deck:
         self.graveyard.append(card)
 
     def _fill_classic_(self) -> None:
-        # Fill deck with the classic card set
-        self.cards.clear()
+        # Add a classic card set
+        self.wild = False
+        self.decks += 1
         for color in c.COLORS:
             for value in c.VALUES:
                 self.cards.append(Card(color, value))
@@ -67,8 +78,9 @@ class Deck:
         self.shuffle()
 
     def _fill_wild_(self) -> None:
-        # Fill deck with a wild card set
-        self.cards.clear()
+        # Add a wild card set
+        self.wild = True
+        self.decks += 1
         for color in c.COLORS:
             for value in c.WILD_VALUES:
                 for _ in range(4):

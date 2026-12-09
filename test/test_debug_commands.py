@@ -24,6 +24,7 @@ from telegram import Chat, User
 
 import card as c
 import debug_commands
+from config import MAX_DECKS
 from shared_vars import gm
 
 CHAT = Chat(70, 'supergroup', title='Group')
@@ -105,11 +106,12 @@ async def test_draw_n_draws_n_cards():
 
 
 @pytest.mark.asyncio
-async def test_draw_stops_when_deck_and_discard_pile_are_empty():
+async def test_draw_stops_at_the_deck_limit():
     game = _started_game()
     player = _player(game, 1)
-    # Drawing past the deck shuffles the discard pile back in.
-    left = len(game.deck.cards) + len(game.deck.graveyard)
+    # Drawing past the deck shuffles the discard pile back in, then adds
+    # card sets up to MAX_DECKS.
+    left = len(game.deck.cards) + len(game.deck.graveyard) + (MAX_DECKS - 1) * 108
     update, context = _command(player.user, '1000')
 
     await debug_commands.debug_draw(update, context)

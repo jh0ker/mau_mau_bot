@@ -80,6 +80,13 @@ MIN_FAST_TURN_TIME = int(
     os.getenv("MIN_FAST_TURN_TIME", config.get("min_fast_turn_time", 15))
 )
 MIN_PLAYERS = int(os.getenv("MIN_PLAYERS", config.get("min_players", 2)))
+# Card sets a game may shuffle in when every card is in a hand.
+MAX_DECKS = int(os.getenv("MAX_DECKS", config.get("max_decks", 4)))
+if MAX_DECKS < 1:
+    sys.exit("ERROR: MAX_DECKS must be at least 1.")
+# The most players whose 7-card hands, plus the opening card, fit in
+# MAX_DECKS classic sets of 108 cards.
+MAX_PLAYERS = (MAX_DECKS * 108 - 1) // 7
 # Seconds without a move after which anyone may /new over a running game.
 # The creator and chat admins can always do so. 0 disables the timeout.
 STALE_GAME_TIMEOUT = int(

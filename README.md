@@ -21,6 +21,8 @@ Current gamemodes available: classic, fast, wild and text. Check the details wit
 
 A chat (or forum topic) holds one game at a time. `/new` over a lobby that has not started replaces it. `/new` over a running game is refused, unless nobody has made a move for `stale_game_timeout` seconds (default 600, 0 disables this) or the caller is the game's creator or a chat admin.
 
+When every card is in someone's hand, the bot shuffles another card set into the deck and tells the chat. `max_decks` (default 4, environment variable `MAX_DECKS`) limits how many sets a game can use. It also caps the players per game so that the opening hands fit: 61 players with the default.
+
 The bot logs to the console. `log_level` (default `INFO`) sets the detail: `INFO` logs game events such as games created, started and ended, players joining and leaving, and failed Telegram requests. `DEBUG` adds every card played and every turn timer. To also write the log to a file, set `log_file` to a path, for example `/app/data/bot.log` in Docker. The bot rotates that file at 10 MB and keeps five old files. Both options can also be set through the `LOG_LEVEL` and `LOG_FILE` environment variables.
 
 For testing, `debug_commands` (or the `DEBUG_COMMANDS` environment variable) adds two commands for players in a running game. `/debug_draw 5` draws five cards, and `/debug_draw max` moves every card but one from the deck to your hand. `/debug_hand r_7 b_skip draw_four` replaces your hand with the named cards (colours `r`, `b`, `g`, `y`; values `0` to `9`, `draw`, `reverse`, `skip`; or `colorchooser` and `draw_four`). Anyone in a game can use them, so leave the option off on a public bot.
