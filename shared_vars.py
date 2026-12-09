@@ -1,6 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-#
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
 #
@@ -18,14 +15,15 @@
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 
-from config import TOKEN
 import os
+
 from telegram.ext import AIORateLimiter, Application
 
-from database import db
-from game_manager import GameManager
 import topic  # noqa: F401  defines the entity before generate_mapping
 import user_setting  # noqa: F401  defines the entity before generate_mapping
+from config import TOKEN
+from database import db
+from game_manager import GameManager
 from uno_update_processor import UnoUpdateProcessor
 
 db.bind('sqlite', os.getenv('UNO_DB', 'uno.sqlite3'), create_db=True)
@@ -59,11 +57,13 @@ _TIMEOUT = 2.5  # aggressive default, matches pre-v22 behaviour
 # sent while the game's lock is held, so queueing them would pace the game
 # itself. A group that exceeds the limit gets a 429 and loses that message,
 # as before the migration.
-application = (Application.builder()
-               .token(TOKEN)
-               .concurrent_updates(update_processor)
-               .rate_limiter(AIORateLimiter(group_max_rate=0))
-               .read_timeout(_TIMEOUT)
-               .write_timeout(_TIMEOUT)
-               .connect_timeout(_TIMEOUT)
-               .build())
+application = (
+    Application.builder()
+    .token(TOKEN)
+    .concurrent_updates(update_processor)
+    .rate_limiter(AIORateLimiter(group_max_rate=0))
+    .read_timeout(_TIMEOUT)
+    .write_timeout(_TIMEOUT)
+    .connect_timeout(_TIMEOUT)
+    .build()
+)

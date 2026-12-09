@@ -19,15 +19,18 @@ def fake_update(kind, **fields):
 
 def test_update_kind_names_the_set_field():
     assert load_stats.update_kind(fake_update('inline_query')) == 'inline_query'
-    assert load_stats.update_kind(
-        fake_update('chosen_inline_result')) == 'chosen_inline_result'
+    assert (
+        load_stats.update_kind(fake_update('chosen_inline_result'))
+        == 'chosen_inline_result'
+    )
 
 
 def test_update_kind_splits_messages_sent_through_the_bot():
-    assert load_stats.update_kind(
-        fake_update('message', via_bot=None)) == 'message'
-    assert load_stats.update_kind(
-        fake_update('message', via_bot=object())) == 'message_via_bot'
+    assert load_stats.update_kind(fake_update('message', via_bot=None)) == 'message'
+    assert (
+        load_stats.update_kind(fake_update('message', via_bot=object()))
+        == 'message_via_bot'
+    )
 
 
 def test_report_logs_counts_and_resets(caplog):
@@ -60,8 +63,10 @@ async def test_run_reports_once_per_interval(monkeypatch):
     reports = []
     monkeypatch.setattr(load_stats, 'LAG_PROBE_SECONDS', 0.01)
     monkeypatch.setattr(
-        load_stats, 'report',
-        lambda lags, seconds, cpu: reports.append((len(lags), seconds, cpu)))
+        load_stats,
+        'report',
+        lambda lags, seconds, cpu: reports.append((len(lags), seconds, cpu)),
+    )
 
     load_stats.start(0.05)
     try:
@@ -72,8 +77,7 @@ async def test_run_reports_once_per_interval(monkeypatch):
 
     assert load_stats.gc_callback not in gc.callbacks
     assert reports
-    assert all(n >= 1 and seconds >= 0.05 and cpu >= 0
-               for n, seconds, cpu in reports)
+    assert all(n >= 1 and seconds >= 0.05 and cpu >= 0 for n, seconds, cpu in reports)
 
 
 def test_zero_interval_disables():

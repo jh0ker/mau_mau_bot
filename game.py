@@ -1,6 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-#
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
 #
@@ -20,17 +17,18 @@
 
 import logging
 import uuid
-from config import ADMIN_LIST, OPEN_LOBBY, DEFAULT_GAMEMODE, ENABLE_TRANSLATIONS
 from datetime import datetime
 
-from deck import Deck
 import card as c
+from config import ADMIN_LIST, DEFAULT_GAMEMODE, ENABLE_TRANSLATIONS, OPEN_LOBBY
+from deck import Deck
 
 logger = logging.getLogger(__name__)
 
 
-class Game(object):
-    """ This class represents a game of UNO """
+class Game:
+    """This class represents a game of UNO"""
+
     current_player = None
     reversed = False
     choosing_color = False
@@ -61,7 +59,7 @@ class Game(object):
     @property
     def players(self):
         """Returns a list of all players in this game"""
-        players = list()
+        players = []
         if not self.current_player:
             return players
 
@@ -100,6 +98,7 @@ class Game(object):
 
     def turn(self):
         """Marks the turn as over and change the current player"""
+        assert self.current_player is not None
         self.current_player = self.current_player.next
         self.current_player.drew = False
         self.current_player.turn_started = datetime.now()
@@ -138,6 +137,7 @@ class Game(object):
             self.draw_counter += 2
         elif card.value == c.REVERSE:
             # Special rule for two players
+            assert self.current_player is not None
             if self.current_player == self.current_player.next.next:
                 self.turn()
             else:
@@ -151,5 +151,6 @@ class Game(object):
 
     def choose_color(self, color):
         """Carries out the color choosing and turns the game"""
+        assert self.last_card is not None
         self.last_card.color = color
         self.turn()

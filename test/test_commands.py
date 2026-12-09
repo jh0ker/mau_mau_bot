@@ -1,6 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-#
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
 #
@@ -28,10 +25,10 @@ from telegram import Chat, User
 from telegram.error import BadRequest, Forbidden
 
 import bot
+import internationalization
 import simple_commands
 import utils
 from shared_vars import gm
-
 
 CHAT = Chat(50, 'supergroup', title='Group')
 
@@ -50,12 +47,14 @@ class FakeBot:
     async def get_chat_administrators(self, chat_id):
         return [SimpleNamespace(user=user) for user in self.admins]
 
-    async def answer_callback_query(self, callback_query_id, text=None,
-                                    show_alert=False, **kwargs):
+    async def answer_callback_query(
+        self, callback_query_id, text=None, show_alert=False, **kwargs
+    ):
         self.answered.append((text, show_alert))
 
-    async def edit_message_text(self, chat_id=None, message_id=None,
-                                text=None, **kwargs):
+    async def edit_message_text(
+        self, chat_id=None, message_id=None, text=None, **kwargs
+    ):
         self.edited.append(text)
 
 
@@ -74,32 +73,50 @@ class FakeJobQueue:
 
 
 def _context(admins=()):
-    return SimpleNamespace(bot=FakeBot(admins), job_queue=FakeJobQueue(),
-                           args=[])
+    return SimpleNamespace(bot=FakeBot(admins), job_queue=FakeJobQueue(), args=[])
 
 
-def _message_update(user, reply_to=None, thread_id=None,
-                    is_topic_message=False):
-    msg = SimpleNamespace(chat=CHAT, from_user=user, message_id=1,
-                          message_thread_id=thread_id,
-                          is_topic_message=is_topic_message,
-                          left_chat_member=None, reply_to_message=reply_to)
-    return SimpleNamespace(message=msg, effective_message=msg,
-                           effective_chat=CHAT, effective_user=user,
-                           callback_query=None, chosen_inline_result=None,
-                           inline_query=None)
+def _message_update(user, reply_to=None, thread_id=None, is_topic_message=False):
+    msg = SimpleNamespace(
+        chat=CHAT,
+        from_user=user,
+        message_id=1,
+        message_thread_id=thread_id,
+        is_topic_message=is_topic_message,
+        left_chat_member=None,
+        reply_to_message=reply_to,
+    )
+    return SimpleNamespace(
+        message=msg,
+        effective_message=msg,
+        effective_chat=CHAT,
+        effective_user=user,
+        callback_query=None,
+        chosen_inline_result=None,
+        inline_query=None,
+    )
 
 
 def _callback_update(user, data):
     private = SimpleNamespace(id=user.id, type='private')
-    msg = SimpleNamespace(chat=private, chat_id=user.id, message_id=5,
-                          message_thread_id=None, is_topic_message=False,
-                          left_chat_member=None)
+    msg = SimpleNamespace(
+        chat=private,
+        chat_id=user.id,
+        message_id=5,
+        message_thread_id=None,
+        is_topic_message=False,
+        left_chat_member=None,
+    )
     query = SimpleNamespace(data=data, from_user=user, id='cb1', message=msg)
-    return SimpleNamespace(message=None, effective_message=msg,
-                           effective_chat=private, effective_user=user,
-                           callback_query=query, chosen_inline_result=None,
-                           inline_query=None)
+    return SimpleNamespace(
+        message=None,
+        effective_message=msg,
+        effective_chat=private,
+        effective_user=user,
+        callback_query=query,
+        chosen_inline_result=None,
+        inline_query=None,
+    )
 
 
 def _user(user_id):
@@ -112,12 +129,22 @@ ADMIN = _user(9)
 
 @pytest.fixture(autouse=True)
 def clean_state():
-    for index in (gm.chatid_games, gm.games_by_id, gm.userid_players,
-                  gm.userid_current, utils._admin_cache):
+    for index in (
+        gm.chatid_games,
+        gm.games_by_id,
+        gm.userid_players,
+        gm.userid_current,
+        utils._admin_cache,
+    ):
         index.clear()
     yield
-    for index in (gm.chatid_games, gm.games_by_id, gm.userid_players,
-                  gm.userid_current, utils._admin_cache):
+    for index in (
+        gm.chatid_games,
+        gm.games_by_id,
+        gm.userid_players,
+        gm.userid_current,
+        utils._admin_cache,
+    ):
         index.clear()
 
 
@@ -195,8 +222,7 @@ async def test_stranger_cannot_kill_the_game():
 @pytest.mark.asyncio
 async def test_kick_removes_the_replied_to_player():
     game = _started(_user(2), _user(3), _user(4))
-    victim = next(p.user for p in game.players
-                  if p is not game.current_player)
+    victim = next(p.user for p in game.players if p is not game.current_player)
     reply = SimpleNamespace(from_user=victim, forum_topic_created=None)
     context = _context()
 
@@ -207,16 +233,37 @@ async def test_kick_removes_the_replied_to_player():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ('players', 'kicked', 'expected'),
+    [
+        ((2, 3, 4), 2, 'user2, user1 tarafından atıldı!'),
+        ((2,), 2, 'user2, user1 tarafından atıldı!'),
+        ((2, 3), 7, 'Oyuncu user7 mevcut oyunda bulunamadı.'),
+    ],
+    ids=['kicked', 'game-ending', 'not-found'],
+)
+async def test_kick_messages_are_translated(monkeypatch, players, kicked, expected):
+    monkeypatch.setattr(internationalization, 'user_locale_code', lambda _: 'tr_TR')
+    _started(*(_user(n) for n in players))
+    reply = SimpleNamespace(from_user=_user(kicked), forum_topic_created=None)
+    context = _context()
+
+    await bot.kick_player(_message_update(CREATOR, reply_to=reply), context)
+
+    assert context.bot.sent[0] == expected
+
+
+@pytest.mark.asyncio
 async def test_kick_in_a_forum_topic_without_a_real_reply_kicks_nobody():
     """Telegram attaches the topic's creation message as reply_to_message to
     every plain message in a topic."""
     game = _started(_user(2), _user(3), _user(4))
-    pseudo_reply = SimpleNamespace(from_user=_user(2),
-                                   forum_topic_created=SimpleNamespace())
+    pseudo_reply = SimpleNamespace(
+        from_user=_user(2), forum_topic_created=SimpleNamespace()
+    )
     context = _context()
 
-    await bot.kick_player(_message_update(CREATOR, reply_to=pseudo_reply),
-                          context)
+    await bot.kick_player(_message_update(CREATOR, reply_to=pseudo_reply), context)
 
     assert _ids(game) == {1, 2, 3, 4}
     assert 'Please reply' in context.bot.sent[0]

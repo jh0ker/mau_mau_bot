@@ -1,6 +1,7 @@
 """
 Script to upload a sticker pack to Telegram.
 """
+
 import asyncio
 import json
 from pathlib import Path
@@ -75,11 +76,13 @@ async def get_sticker_set():
             sticker_set_ref = s
             break
     else:
-        raise Exception(f'Could not find sticker set "{sticker_config["pack_name"]}"')
+        raise LookupError(f'Could not find sticker set "{sticker_config["pack_name"]}"')
 
     sticker_set = await client(
         GetStickerSetRequest(
-            InputStickerSetID(id=sticker_set_ref.id, access_hash=sticker_set_ref.access_hash),
+            InputStickerSetID(
+                id=sticker_set_ref.id, access_hash=sticker_set_ref.access_hash
+            ),
             hash=0,
         )
     )
@@ -90,10 +93,7 @@ async def get_sticker_ids(sticker_set):
     """
     Get the sticker file IDs of the stickers in the given sticker set, mapped to their sticker ID.
     """
-    sticker_ids = []
-
-    for special in SPECIALS:
-        sticker_ids.append(special)
+    sticker_ids = list(SPECIALS)
 
     for color in COLORS:
         for number in NUMBERS:
@@ -116,7 +116,7 @@ async def save_sticker_ids():
     stickers = await get_sticker_ids(sticker_set)
 
     # Save the stickers to a file
-    with open(IMAGES_DIR / f"sticker_ids_{sticker_config['pack_name']}.json", "w") as f:
+    with open(IMAGES_DIR / f"sticker_ids_{sticker_config['pack_name']}.json", "w") as f:  # noqa: ASYNC230  one-off script
         json.dump(stickers, f, indent=4)
 
 
@@ -172,7 +172,9 @@ async def main():
     await client.send_message(stickers_bot, sticker_config["pack_name"])
 
     # Wait for the user to add the sticker pack to their account
-    print("Please add the sticker pack to your account by clicking the link posted by @Stickers")
+    print(
+        "Please add the sticker pack to your account by clicking the link posted by @Stickers"
+    )
     print(f"https://t.me/addstickers/{sticker_config['pack_name']}")
     await asyncio.sleep(10)
 

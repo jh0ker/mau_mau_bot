@@ -1,6 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-#
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
 #
@@ -33,6 +30,7 @@ from utils import error
 class _FakeContext:
     def __init__(self, exc):
         self.error = exc
+        self.job = None
 
 
 @pytest.mark.asyncio
@@ -48,10 +46,12 @@ async def test_error_logs_real_traceback_when_context_has_error(caplog):
     rec = caplog.records[0]
     # exc_info must carry the exception object so the formatter can render the
     # real traceback. Plain logger.exception() outside `except` produces None.
-    assert rec.exc_info is not None, \
+    assert rec.exc_info is not None, (
         "error() must attach exc_info so the traceback is logged"
-    assert rec.exc_info[1] is exc, \
+    )
+    assert rec.exc_info[1] is exc, (
         "exc_info[1] should be the original exception instance"
+    )
 
 
 @pytest.mark.asyncio

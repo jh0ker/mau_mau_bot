@@ -1,6 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-#
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
 #
@@ -19,11 +16,11 @@
 
 
 from pony.orm import Optional, PrimaryKey
+
 from database import db
 
 
-class UserSetting(db.Entity):
-
+class UserSetting(db.Entity):  # ty: ignore[unsupported-base]  Pony's metaclass
     id = PrimaryKey(int, auto=False, size=64)  # Telegram User ID
     lang = Optional(str, default='')  # The language setting for this user
     stats = Optional(bool, default=False)  # Opt-in to keep game statistics

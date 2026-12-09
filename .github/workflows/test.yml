@@ -6,19 +6,33 @@ on:
   workflow_dispatch:
 
 jobs:
-  pytest:
-    name: "pytest (python ${{ matrix.python }})"
+  lint:
+    name: "ruff and ty"
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.11", "3.14"]
     steps:
       - uses: actions/checkout@v4
 
       - uses: astral-sh/setup-uv@v6
-        with:
-          python-version: ${{ matrix.python }}
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Check formatting
+        run: uv run ruff format --check --diff
+
+      - name: Lint
+        run: uv run ruff check --output-format=github
+
+      - name: Type check
+        run: uv run ty check --output-format=github
+
+  pytest:
+    name: "pytest"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
 
       - name: Install gettext
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gettext

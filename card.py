@@ -1,6 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-#
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
 #
@@ -27,13 +24,7 @@ BLACK = 'x'
 
 COLORS = (RED, BLUE, GREEN, YELLOW)
 
-COLOR_ICONS = {
-    RED: '❤️',
-    BLUE: '💙',
-    GREEN: '💚',
-    YELLOW: '💛',
-    BLACK: '⬛️'
-}
+COLOR_ICONS = {RED: '❤️', BLUE: '💙', GREEN: '💚', YELLOW: '💛', BLACK: '⬛️'}
 
 # Values
 ZERO = '0'
@@ -50,8 +41,21 @@ DRAW_TWO = 'draw'
 REVERSE = 'reverse'
 SKIP = 'skip'
 
-VALUES = (ZERO, ONE, TWO, THREE, FOUR, FIVE, SIX, SEVEN, EIGHT, NINE, DRAW_TWO,
-          REVERSE, SKIP)
+VALUES = (
+    ZERO,
+    ONE,
+    TWO,
+    THREE,
+    FOUR,
+    FIVE,
+    SIX,
+    SEVEN,
+    EIGHT,
+    NINE,
+    DRAW_TWO,
+    REVERSE,
+    SKIP,
+)
 WILD_VALUES = (ONE, TWO, THREE, FOUR, FIVE, DRAW_TWO, REVERSE, SKIP)
 
 # Special cards
@@ -309,7 +313,7 @@ STICKERS_GREY = {
 }
 
 
-class Card(object):
+class Card:
     """This class represents an UNO card"""
 
     def __init__(self, color, value, special=None):
@@ -321,16 +325,17 @@ class Card(object):
         if self.special:
             return self.special
         else:
-            return '%s_%s' % (self.color, self.value)
+            return f'{self.color}_{self.value}'
 
     def __repr__(self):
         if self.special:
-            return '%s%s%s' % (COLOR_ICONS.get(self.color, ''),
-                               COLOR_ICONS[BLACK],
-                               ' '.join([s.capitalize()
-                                         for s in self.special.split('_')]))
+            return '{}{}{}'.format(
+                COLOR_ICONS.get(self.color, ''),
+                COLOR_ICONS[BLACK],
+                ' '.join([s.capitalize() for s in self.special.split('_')]),
+            )
         else:
-            return '%s%s' % (COLOR_ICONS[self.color], self.value.capitalize())
+            return f'{COLOR_ICONS[self.color]}{self.value.capitalize()}'
 
     def __eq__(self, other):
         """Needed for sorting the cards"""

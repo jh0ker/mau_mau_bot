@@ -1,6 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-#
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
 #
@@ -21,11 +18,11 @@
 from datetime import datetime
 
 import card as c
-from errors import DeckEmptyError
 from config import WAITING_TIME
+from errors import DeckEmptyError
 
 
-class Player(object):
+class Player:
     """
     This class represents a player.
     It is basically a doubly-linked ring list with the option to reverse the
@@ -34,7 +31,7 @@ class Player(object):
     """
 
     def __init__(self, game, user):
-        self.cards = list()
+        self.cards = []
         self.game = game
         self.user = user
 
@@ -63,7 +60,7 @@ class Player(object):
         except DeckEmptyError:
             for card in self.cards:
                 self.game.deck.dismiss(card)
-            self.cards = list()
+            self.cards = []
 
             raise
 
@@ -80,7 +77,7 @@ class Player(object):
         for card in self.cards:
             self.game.deck.dismiss(card)
 
-        self.cards = list()
+        self.cards = []
 
     def __repr__(self):
         return repr(self.user)
@@ -118,10 +115,6 @@ class Player(object):
         try:
             for _ in range(_amount):
                 self.cards.append(self.game.deck.draw())
-
-        except DeckEmptyError:
-            raise
-
         finally:
             self.game.draw_counter = 0
             self.drew = True
@@ -140,8 +133,9 @@ class Player(object):
         After drawing, only the drawn card counts."""
         last = self.game.last_card
         cards = self.cards[-1:] if self.drew else self.cards
-        return any(self._card_playable(card) and card.color == last.color
-                   for card in cards)
+        return any(
+            self._card_playable(card) and card.color == last.color for card in cards
+        )
 
     def playable_cards(self):
         """Returns a list of the cards this player can play right now.
@@ -155,7 +149,7 @@ class Player(object):
 
         # You may not play a chooser or +4 as your last card
         if len(self.cards) == 1 and self.cards[0].special:
-            return list()
+            return []
 
         return playable
 
@@ -165,16 +159,19 @@ class Player(object):
         is_playable = True
         last = self.game.last_card
 
-        if (card.color != last.color and card.value != last.value and
-                not card.special):
+        if card.color != last.color and card.value != last.value and not card.special:
             is_playable = False
-        elif last.value == c.DRAW_TWO and not \
-                card.value == c.DRAW_TWO and self.game.draw_counter:
+        elif (
+            last.value == c.DRAW_TWO
+            and card.value != c.DRAW_TWO
+            and self.game.draw_counter
+        ):
             is_playable = False
         elif last.special == c.DRAW_FOUR and self.game.draw_counter:
             is_playable = False
-        elif (last.special == c.CHOOSE or last.special == c.DRAW_FOUR) and \
-                (card.special == c.CHOOSE or card.special == c.DRAW_FOUR):
+        elif (last.special == c.CHOOSE or last.special == c.DRAW_FOUR) and (
+            card.special == c.CHOOSE or card.special == c.DRAW_FOUR
+        ):
             is_playable = False
         elif not last.color:
             is_playable = False

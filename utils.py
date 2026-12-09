@@ -1,6 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-#
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
 #
@@ -72,17 +69,17 @@ async def drain_background_tasks(application=None):
 
 
 def list_subtract(list1, list2):
-    """ Helper function to subtract two lists and return the sorted result """
+    """Helper function to subtract two lists and return the sorted result"""
     list1 = list1.copy()
 
     for x in list2:
         list1.remove(x)
 
-    return list(sorted(list1))
+    return sorted(list1)
 
 
 def display_name(user):
-    """ Get the current players name including their username, if possible """
+    """Get the current players name including their username, if possible"""
     user_name = user.first_name
     if user.username:
         user_name += ' (@' + user.username + ')'
@@ -95,7 +92,7 @@ def log_name(user):
 
 
 def display_color(color):
-    """ Convert a color code to actual color name """
+    """Convert a color code to actual color name"""
     if color == "r":
         return _("{emoji} Red").format(emoji='❤️')
     if color == "b":
@@ -107,19 +104,15 @@ def display_color(color):
 
 
 def display_color_group(color, game):
-    """ Convert a color code to actual color name """
+    """Convert a color code to actual color name"""
     if color == "r":
-        return __("{emoji} Red", game.translate).format(
-            emoji='❤️')
+        return __("{emoji} Red", game.translate).format(emoji='❤️')
     if color == "b":
-        return __("{emoji} Blue", game.translate).format(
-            emoji='💙')
+        return __("{emoji} Blue", game.translate).format(emoji='💙')
     if color == "g":
-        return __("{emoji} Green", game.translate).format(
-            emoji='💚')
+        return __("{emoji} Green", game.translate).format(emoji='💚')
     if color == "y":
-        return __("{emoji} Yellow", game.translate).format(
-            emoji='💛')
+        return __("{emoji} Yellow", game.translate).format(emoji='💛')
 
 
 async def error(update: object, context: ContextTypes.DEFAULT_TYPE):
@@ -131,13 +124,19 @@ async def error(update: object, context: ContextTypes.DEFAULT_TYPE):
     the exception.
     """
     exc = getattr(context, 'error', None) if context is not None else None
-    if (isinstance(exc, NetworkError) and update is None
-            and getattr(context, 'job', None) is None):
+    if (
+        isinstance(exc, NetworkError)
+        and update is None
+        and getattr(context, 'job', None) is None
+    ):
         # getUpdates failed (Bad Gateway, connection reset); PTB retries.
         logger.warning("Polling for updates failed, retrying: %s", exc)
     elif exc is not None:
-        logger.error("Unhandled exception in update handler (%s)",
-                     _describe_update(update), exc_info=exc)
+        logger.error(
+            "Unhandled exception in update handler (%s)",
+            _describe_update(update),
+            exc_info=exc,
+        )
     else:
         logger.error("Error handler invoked without context.error")
 
@@ -221,8 +220,7 @@ async def get_admin_ids(bot, chat_id):
         admins = await bot.get_chat_administrators(chat_id)
     except TelegramError as e:
         # The bot was removed from the chat, for example. Not cached.
-        logger.warning("get_chat_administrators for chat %s failed: %s",
-                       chat_id, e)
+        logger.warning("get_chat_administrators for chat %s failed: %s", chat_id, e)
         return []
     ids = [admin.user.id for admin in admins]
     _admin_cache[chat_id] = (ids, now)

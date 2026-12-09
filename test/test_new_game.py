@@ -1,6 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-#
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
 #
@@ -32,7 +29,6 @@ import bot
 import utils
 from shared_vars import gm
 
-
 CHAT = Chat(40, 'supergroup', title='Group')
 
 
@@ -54,13 +50,24 @@ def _context(admins=()):
 
 
 def _new_update(user):
-    msg = SimpleNamespace(chat=CHAT, from_user=user, message_id=1,
-                          message_thread_id=None, is_topic_message=False,
-                          left_chat_member=None, reply_to_message=None)
-    return SimpleNamespace(message=msg, effective_message=msg,
-                           effective_chat=CHAT, effective_user=user,
-                           callback_query=None, chosen_inline_result=None,
-                           inline_query=None)
+    msg = SimpleNamespace(
+        chat=CHAT,
+        from_user=user,
+        message_id=1,
+        message_thread_id=None,
+        is_topic_message=False,
+        left_chat_member=None,
+        reply_to_message=None,
+    )
+    return SimpleNamespace(
+        message=msg,
+        effective_message=msg,
+        effective_chat=CHAT,
+        effective_user=user,
+        callback_query=None,
+        chosen_inline_result=None,
+        inline_query=None,
+    )
 
 
 def _user(user_id):
@@ -74,12 +81,24 @@ ADMIN = _user(4)
 
 @pytest.fixture(autouse=True)
 def clean_state():
-    for index in (gm.chatid_games, gm.games_by_id, gm.userid_players,
-                  gm.userid_current, gm.remind_dict, utils._admin_cache):
+    for index in (
+        gm.chatid_games,
+        gm.games_by_id,
+        gm.userid_players,
+        gm.userid_current,
+        gm.remind_dict,
+        utils._admin_cache,
+    ):
         index.clear()
     yield
-    for index in (gm.chatid_games, gm.games_by_id, gm.userid_players,
-                  gm.userid_current, gm.remind_dict, utils._admin_cache):
+    for index in (
+        gm.chatid_games,
+        gm.games_by_id,
+        gm.userid_players,
+        gm.userid_current,
+        gm.remind_dict,
+        utils._admin_cache,
+    ):
         index.clear()
 
 
@@ -195,8 +214,11 @@ async def test_successful_new_notifies_subscribers_in_the_background():
     await utils.drain_background_tasks()
 
     assert CHAT.id not in gm.remind_dict
-    notified = {chat_id for chat_id, text in context.bot.sent
-                if text.startswith('A new game has been started')}
+    notified = {
+        chat_id
+        for chat_id, text in context.bot.sent
+        if text.startswith('A new game has been started')
+    }
     assert notified == {7, 8}
 
 

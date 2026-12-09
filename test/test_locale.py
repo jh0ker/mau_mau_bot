@@ -1,6 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-#
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
 #
@@ -60,6 +57,7 @@ async def test_concurrent_tasks_have_isolated_stacks():
 @pytest.mark.asyncio
 async def test_subtask_push_does_not_leak_into_the_parent():
     with locale_stack(['en_US']):
+
         async def subtask():
             _.push('zh_CN')
             assert _.code == 'zh_CN'

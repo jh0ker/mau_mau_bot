@@ -1,6 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-#
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
 #
@@ -18,8 +15,13 @@
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 
-from result_id import (PSEUDO_GAME_ID, encode_result_id, decode_result_id,
-                       encode_results_list, DecodedResult)
+from result_id import (
+    PSEUDO_GAME_ID,
+    DecodedResult,
+    decode_result_id,
+    encode_result_id,
+    encode_results_list,
+)
 
 
 class TestEncode:
@@ -47,16 +49,19 @@ class TestDecode:
 
     def test_decode_color_choice(self):
         d = decode_result_id('abc123:red:0')
+        assert d is not None
         assert d.base_id == 'red'
         assert d.anti_cheat == 0
 
     def test_decode_pseudo_game(self):
         d = decode_result_id('none:hand:0')
+        assert d is not None
         assert d.game_id == PSEUDO_GAME_ID
         assert d.base_id == 'hand'
 
     def test_decode_handles_base_id_with_no_extra_colons(self):
         d = decode_result_id('abc123:mode_classic:0')
+        assert d is not None
         assert d.base_id == 'mode_classic'
 
     def test_decode_returns_none_for_old_two_field_format(self):
@@ -71,6 +76,9 @@ class TestDecode:
 
 class _FakeFrozenResult:
     """Mimics telegram.InlineQueryResult: id is only writable within _unfrozen()."""
+
+    _frozen: bool
+    id: str
 
     def __init__(self, id):
         object.__setattr__(self, '_frozen', False)

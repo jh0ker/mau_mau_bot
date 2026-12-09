@@ -1,6 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-#
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
 #
@@ -27,8 +24,13 @@ import pytest
 from uno_update_processor import UnoUpdateProcessor, topic_id
 
 
-def _make_message(chat_id, thread_id=None, is_topic_message=None,
-                  left_chat_member=None, migrate_from_chat_id=None):
+def _make_message(
+    chat_id,
+    thread_id=None,
+    is_topic_message=None,
+    left_chat_member=None,
+    migrate_from_chat_id=None,
+):
     """Minimal Message-like object. A real topic message has both fields set;
     a reply in an ordinary supergroup only has message_thread_id."""
     if is_topic_message is None:
@@ -43,11 +45,17 @@ def _make_message(chat_id, thread_id=None, is_topic_message=None,
     )
 
 
-def _make_message_update(chat_id, thread_id=None, is_topic_message=None,
-                         left_chat_member=None, migrate_from_chat_id=None):
+def _make_message_update(
+    chat_id,
+    thread_id=None,
+    is_topic_message=None,
+    left_chat_member=None,
+    migrate_from_chat_id=None,
+):
     """Build a minimal Update-like object with .effective_message set."""
-    msg = _make_message(chat_id, thread_id, is_topic_message, left_chat_member,
-                        migrate_from_chat_id)
+    msg = _make_message(
+        chat_id, thread_id, is_topic_message, left_chat_member, migrate_from_chat_id
+    )
     return SimpleNamespace(
         message=msg,
         edited_message=None,
@@ -125,14 +133,16 @@ class TestKeyExtraction:
         assert self.proc._key_for_update(update) == (123, 42)
 
     def test_reply_in_normal_group_keys_on_chat_only(self):
-        update = _make_message_update(chat_id=123, thread_id=555,
-                                      is_topic_message=False)
+        update = _make_message_update(
+            chat_id=123, thread_id=555, is_topic_message=False
+        )
         assert self.proc._key_for_update(update) == (123, None)
 
     def test_left_chat_member_update_is_unkeyed(self):
         # The handler locks each affected topic itself.
         update = _make_message_update(
-            chat_id=123, left_chat_member=SimpleNamespace(id=5))
+            chat_id=123, left_chat_member=SimpleNamespace(id=5)
+        )
         assert self.proc._key_for_update(update) is None
 
     def test_supergroup_migration_message_takes_the_old_group_key(self):
@@ -353,7 +363,8 @@ class TestBackgroundTaskSerialization:
     async def test_migrated_chat_shares_the_old_groups_locks(self):
         proc = UnoUpdateProcessor(max_concurrent_updates=4)
         proc._key_for_update(
-            _make_message_update(chat_id=-1009, migrate_from_chat_id=-9))
+            _make_message_update(chat_id=-1009, migrate_from_chat_id=-9)
+        )
         order = []
 
         async def hold(key, name):

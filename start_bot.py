@@ -1,6 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-#
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
 #
@@ -35,5 +32,6 @@ ALLOWED_UPDATES = [
 
 
 def start_bot(application):
-    application.run_polling(drop_pending_updates=DROP_PENDING_UPDATES,
-                            allowed_updates=ALLOWED_UPDATES)
+    application.run_polling(
+        drop_pending_updates=DROP_PENDING_UPDATES, allowed_updates=ALLOWED_UPDATES
+    )

@@ -18,12 +18,22 @@ TIMEOUT = 36 * 3600
 @pytest.fixture(autouse=True)
 def clean_state(monkeypatch):
     monkeypatch.setattr(actions, 'IDLE_GAME_TIMEOUT', TIMEOUT)
-    for index in (gm.chatid_games, gm.games_by_id, gm.userid_players,
-                  gm.userid_current, gm.remind_dict):
+    for index in (
+        gm.chatid_games,
+        gm.games_by_id,
+        gm.userid_players,
+        gm.userid_current,
+        gm.remind_dict,
+    ):
         index.clear()
     yield
-    for index in (gm.chatid_games, gm.games_by_id, gm.userid_players,
-                  gm.userid_current, gm.remind_dict):
+    for index in (
+        gm.chatid_games,
+        gm.games_by_id,
+        gm.userid_players,
+        gm.userid_current,
+        gm.remind_dict,
+    ):
         index.clear()
 
 
@@ -80,10 +90,10 @@ def _play_wild(game):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('started, action', [
-    (True, _draw), (False, _join), (True, _play_wild)])
-async def test_keeps_a_game_with_a_move_while_waiting_for_the_lock(
-        started, action):
+@pytest.mark.parametrize(
+    'started, action', [(True, _draw), (False, _join), (True, _play_wild)]
+)
+async def test_keeps_a_game_with_a_move_while_waiting_for_the_lock(started, action):
     game = _game(1, TIMEOUT + 60, started=started)
 
     async with update_processor.serialized((game.chat.id, game.thread_id)):

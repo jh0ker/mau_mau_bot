@@ -1,6 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-#
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
 #
@@ -20,13 +17,19 @@
 
 from apscheduler.jobstores.base import JobLookupError
 
+from errors import (
+    AlreadyJoinedError,
+    DeckEmptyError,
+    GameAlreadyRunningError,
+    LobbyClosedError,
+    NoGameInChatError,
+    NotEnoughPlayersError,
+)
 from game import Game
 from player import Player
-from errors import (AlreadyJoinedError, DeckEmptyError, GameAlreadyRunningError,
-                    LobbyClosedError, NoGameInChatError, NotEnoughPlayersError)
 
 
-class GameManager(object):
+class GameManager:
     """Owns all running games.
 
     Each ``(chat_id, thread_id)`` hosts at most one game. Every lookup takes an
@@ -36,11 +39,11 @@ class GameManager(object):
     """
 
     def __init__(self):
-        self.chatid_games = dict()        # chat_id -> {thread_id: Game}
-        self.games_by_id = dict()         # game.id -> Game
-        self.userid_players = dict()      # user_id -> [Player]
-        self.userid_current = dict()      # user_id -> Player
-        self.remind_dict = dict()         # chat_id -> {user_id}
+        self.chatid_games = {}  # chat_id -> {thread_id: Game}
+        self.games_by_id = {}  # game.id -> Game
+        self.userid_players = {}  # user_id -> [Player]
+        self.userid_current = {}  # user_id -> Player
+        self.remind_dict = {}  # chat_id -> {user_id}
 
     def new_game(self, chat, thread_id=None):
         """Create a new game in this chat/topic. Singleton per (chat, topic)."""
@@ -55,7 +58,7 @@ class GameManager(object):
         game = Game(chat)
         game.thread_id = thread_id
 
-        self.chatid_games.setdefault(chat.id, dict())[thread_id] = game
+        self.chatid_games.setdefault(chat.id, {})[thread_id] = game
         self.games_by_id[game.id] = game
         return game
 
@@ -79,7 +82,7 @@ class GameManager(object):
                 player.leave()
                 raise
 
-        self.userid_players.setdefault(user.id, list()).append(player)
+        self.userid_players.setdefault(user.id, []).append(player)
         self.userid_current[user.id] = player
 
     def leave_game(self, user, chat, thread_id=None):
@@ -134,7 +137,7 @@ class GameManager(object):
                 continue
             self._forget_game(game)
             game.chat = new_chat
-            self.chatid_games.setdefault(new_chat.id, dict())[game.thread_id] = game
+            self.chatid_games.setdefault(new_chat.id, {})[game.thread_id] = game
             self.games_by_id[game.id] = game
 
         reminders = self.remind_dict.pop(old_chat_id, None)
@@ -144,11 +147,11 @@ class GameManager(object):
 
     def game_for_chat_topic(self, chat_id, thread_id):
         """Return the active Game for ``(chat_id, thread_id)`` or ``None``."""
-        return self.chatid_games.get(chat_id, dict()).get(thread_id)
+        return self.chatid_games.get(chat_id, {}).get(thread_id)
 
     def games_in_chat(self, chat_id):
         """Return every active game in ``chat_id``, one per topic."""
-        return list(self.chatid_games.get(chat_id, dict()).values())
+        return list(self.chatid_games.get(chat_id, {}).values())
 
     def game_by_id(self, game_id):
         """Return the active Game with the given ``game.id`` or ``None``."""
@@ -187,7 +190,7 @@ class GameManager(object):
     def _drop_player(self, player):
         """Remove ``player`` from the per-user indexes."""
         user_id = player.user.id
-        players = self.userid_players.get(user_id, list())
+        players = self.userid_players.get(user_id, [])
         try:
             players.remove(player)
         except ValueError:

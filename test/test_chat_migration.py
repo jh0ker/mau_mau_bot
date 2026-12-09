@@ -1,6 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-#
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
 #
@@ -43,22 +40,35 @@ def _context():
 
 def _migrate_to():
     """The service message in the old group."""
-    msg = SimpleNamespace(chat=OLD, migrate_to_chat_id=NEW.id,
-                          migrate_from_chat_id=None, left_chat_member=None)
+    msg = SimpleNamespace(
+        chat=OLD,
+        migrate_to_chat_id=NEW.id,
+        migrate_from_chat_id=None,
+        left_chat_member=None,
+    )
     return SimpleNamespace(message=msg, effective_message=msg)
 
 
 def _migrate_from():
     """The service message in the supergroup."""
-    msg = SimpleNamespace(chat=NEW, migrate_to_chat_id=None,
-                          migrate_from_chat_id=OLD.id, left_chat_member=None)
+    msg = SimpleNamespace(
+        chat=NEW,
+        migrate_to_chat_id=None,
+        migrate_from_chat_id=OLD.id,
+        left_chat_member=None,
+    )
     return SimpleNamespace(message=msg, effective_message=msg)
 
 
 @pytest.fixture(autouse=True)
 def clean_game_manager():
-    indexes = (gm.chatid_games, gm.games_by_id, gm.userid_players,
-               gm.userid_current, gm.remind_dict)
+    indexes = (
+        gm.chatid_games,
+        gm.games_by_id,
+        gm.userid_players,
+        gm.userid_current,
+        gm.remind_dict,
+    )
     for index in indexes:
         index.clear()
     yield
@@ -137,8 +147,9 @@ async def test_supergroup_work_waits_for_work_queued_on_the_group_lock():
     first = asyncio.create_task(queued())
     await asyncio.sleep(0)
     update = _migrate_from()
-    migration = asyncio.create_task(update_processor.process_update(
-        update, bot.chat_migrated(update, _context())))
+    migration = asyncio.create_task(
+        update_processor.process_update(update, bot.chat_migrated(update, _context()))
+    )
     await asyncio.sleep(0)
     second = asyncio.create_task(later())
     await asyncio.sleep(0.01)
@@ -172,14 +183,20 @@ async def test_departure_in_the_supergroup_waits_for_the_pending_move():
     await asyncio.sleep(0)
     move = _migrate_from()
     context = SimpleNamespace(bot=FakeBot(), job_queue=None)
-    migration = asyncio.create_task(update_processor.process_update(
-        move, bot.chat_migrated(move, context)))
+    migration = asyncio.create_task(
+        update_processor.process_update(move, bot.chat_migrated(move, context))
+    )
     await asyncio.sleep(0)
-    msg = SimpleNamespace(chat=NEW, left_chat_member=_user(4),
-                          migrate_to_chat_id=None, migrate_from_chat_id=None)
+    msg = SimpleNamespace(
+        chat=NEW,
+        left_chat_member=_user(4),
+        migrate_to_chat_id=None,
+        migrate_from_chat_id=None,
+    )
     left = SimpleNamespace(message=msg, effective_message=msg)
-    departure = asyncio.create_task(update_processor.process_update(
-        left, bot.status_update(left, context)))
+    departure = asyncio.create_task(
+        update_processor.process_update(left, bot.status_update(left, context))
+    )
     await asyncio.sleep(0.01)
 
     release.set()

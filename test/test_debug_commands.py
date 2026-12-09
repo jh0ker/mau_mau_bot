@@ -1,6 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-#
 # Telegram bot to play UNO in group chats
 # Copyright (c) 2016 Jannes Höke <uno@jhoeke.de>
 #
@@ -45,8 +42,9 @@ def _user(user_id):
 
 
 def _command(user, *args):
-    msg = SimpleNamespace(chat=CHAT, from_user=user, message_thread_id=None,
-                          is_topic_message=False)
+    msg = SimpleNamespace(
+        chat=CHAT, from_user=user, message_thread_id=None, is_topic_message=False
+    )
     update = SimpleNamespace(message=msg, effective_message=msg)
     context = SimpleNamespace(bot=FakeBot(), args=list(args))
     return update, context
@@ -54,8 +52,7 @@ def _command(user, *args):
 
 @pytest.fixture(autouse=True)
 def clean_game_manager():
-    indexes = (gm.chatid_games, gm.games_by_id, gm.userid_players,
-               gm.userid_current)
+    indexes = (gm.chatid_games, gm.games_by_id, gm.userid_players, gm.userid_current)
     for index in indexes:
         index.clear()
     yield
@@ -89,8 +86,11 @@ async def test_draw_max_leaves_one_card_in_the_deck():
     assert len(game.deck.cards) == 1
     assert len(player.cards) == 7 + in_deck - 1
     assert context.bot.sent == [
-        f"Debug: user1 drew {in_deck - 1} cards and holds "
-        f"{6 + in_deck}. 1 left in the deck."]
+        (
+            f"Debug: user1 drew {in_deck - 1} cards and holds "
+            f"{6 + in_deck}. 1 left in the deck."
+        )
+    ]
 
 
 @pytest.mark.asyncio
@@ -153,15 +153,13 @@ async def test_hand_replaces_the_cards_and_discards_the_old_ones():
 
     await debug_commands.debug_hand(update, context)
 
-    assert [str(card) for card in player.cards] == ['r_7', 'b_skip',
-                                                    'draw_four']
+    assert [str(card) for card in player.cards] == ['r_7', 'b_skip', 'draw_four']
     assert all(card in game.deck.graveyard for card in old)
     assert context.bot.sent[0].startswith("Debug: user2 now holds ")
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('args', [(), ('r_7', 'r_10'), ('option_draw',),
-                                  ('x_7',)])
+@pytest.mark.parametrize('args', [(), ('r_7', 'r_10'), ('option_draw',), ('x_7',)])
 async def test_hand_with_unknown_cards_explains_the_names(args):
     game = _started_game()
     player = _player(game, 1)
