@@ -273,15 +273,111 @@ async def new_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     for user_id in gm.remind_dict.pop(chat.id, ()):
         fire_and_forget(send_async(context.bot, user_id, text=reminder))
 
-    await send_async(
+    sent = await send_async(
         context.bot,
         chat.id,
-        text=_(
-            "Created a new game! Join the game with /join "
-            "and start the game with /start"
-        ),
+        text=lobby_text(game),
+        reply_markup=mode_keyboard(game),
         message_thread_id=thread_id,
     )
+    if sent is not None:
+        game.lobby_message_id = sent.message_id
+
+
+def mode_name(mode: str) -> str:
+    if mode == 'classic':
+        return _("🎻 Classic")
+    if mode == 'fast':
+        return _("🚀 Sanic")
+    if mode == 'wild':
+        return _("🐉 Wild")
+    if mode == 'text':
+        return _("✍️ Text")
+    return mode
+
+
+def lobby_text(game: Game) -> str:
+    text = (
+        _("Created a new game! Join the game with /join and start the game with /start")
+        + "\n\n"
+        + _("Game mode: {mode}").format(mode=mode_name(game.mode))
+    )
+    if not game.started:
+        text += "\n" + _("The game creator can change it before /start.")
+    return text
+
+
+def mode_keyboard(game: Game) -> InlineKeyboardMarkup:
+    buttons = [
+        InlineKeyboardButton(mode_name(mode), callback_data=f'mode:{game.id}:{mode}')
+        for mode in GAME_MODES
+    ]
+    return InlineKeyboardMarkup([buttons[:2], buttons[2:]])
+
+
+async def set_game_mode(bot: Bot, game: Game, mode: str) -> None:
+    """Change the mode of a lobby, announce it and update the /new reply."""
+    game.set_mode(mode)
+    logger.info("%s: mode set to %s", game, mode)
+    await send_async(
+        bot,
+        game.chat.id,
+        text=__("Gamemode changed to {mode}").format(mode=mode_name(mode)),
+        message_thread_id=game.thread_id,
+    )
+    if game.lobby_message_id is not None:
+        await safe_call(
+            bot.edit_message_text(
+                chat_id=game.chat.id,
+                message_id=game.lobby_message_id,
+                text=lobby_text(game),
+                reply_markup=mode_keyboard(game),
+            ),
+            game.chat.id,
+        )
+
+
+@user_locale
+async def change_mode(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Handler for the mode buttons under the /new reply"""
+    query = update.callback_query
+    assert query is not None and query.data is not None
+    _prefix, game_id, mode = query.data.split(':')
+    game = gm.game_by_id(game_id)
+
+    if game is None or game.started:
+        if game is None:
+            text = _("This game has already ended.")
+        else:
+            text = _("The game has already started")
+        await safe_call(
+            context.bot.answer_callback_query(query.id, text=text, show_alert=True)
+        )
+        message = query.message
+        if message is not None:
+            await safe_call(
+                context.bot.edit_message_reply_markup(
+                    chat_id=message.chat.id,
+                    message_id=message.message_id,
+                    reply_markup=None,
+                ),
+                message.chat.id,
+            )
+        return
+
+    if not user_is_creator(query.from_user, game):
+        await safe_call(
+            context.bot.answer_callback_query(
+                query.id,
+                text=_("Only the game creator can change the game mode."),
+                show_alert=True,
+            )
+        )
+        return
+
+    await safe_call(context.bot.answer_callback_query(query.id))
+    if mode in GAME_MODES and mode != game.mode:
+        await set_game_mode(context.bot, game, mode)
 
 
 @user_locale
@@ -897,6 +993,20 @@ async def start_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
             # a started game without one.
             start_player_countdown(game, context.job_queue)
 
+            # Drop the mode buttons and the hint from the /new reply.
+            if game.lobby_message_id is not None:
+                fire_and_forget(
+                    safe_call(
+                        context.bot.edit_message_text(
+                            chat_id=chat.id,
+                            message_id=game.lobby_message_id,
+                            text=lobby_text(game),
+                            reply_markup=None,
+                        ),
+                        chat.id,
+                    )
+                )
+
             choice = [
                 [
                     InlineKeyboardButton(
@@ -1389,14 +1499,7 @@ async def process_result(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         mode = base_id[5:]
         if mode not in GAME_MODES or game.started or not user_is_creator(user, game):
             return
-        game.set_mode(mode)
-        logger.info("%s: mode set to %s", game, mode)
-        await send_async(
-            context.bot,
-            chat.id,
-            text=__("Gamemode changed to {mode}").format(mode=mode),
-            message_thread_id=game.thread_id,
-        )
+        await set_game_mode(context.bot, game, mode)
         return
     if len(base_id) == 36:  # UUID-only result (legacy "other cards" placeholder)
         return
@@ -1554,6 +1657,7 @@ def main() -> None:
 
     application.add_handler(InlineQueryHandler(reply_to_query))
     application.add_handler(ChosenInlineResultHandler(process_result))
+    application.add_handler(CallbackQueryHandler(change_mode, pattern=r'^mode:'))
     application.add_handler(CallbackQueryHandler(select_game))
     # Handlers read update.message, which is None for edited messages.
     new_msg = filters.UpdateType.MESSAGE

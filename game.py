@@ -55,6 +55,8 @@ class Game:
         self.last_card: Card | None = None
         self.thread_id: int | None = None
         self.topic_name: str | None = None
+        # The /new reply with the mode buttons
+        self.lobby_message_id: int | None = None
         self.owner: list[int] = list(ADMIN_LIST) if ADMIN_LIST else []
         self.last_activity = datetime.now()
 

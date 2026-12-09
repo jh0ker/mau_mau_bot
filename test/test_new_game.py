@@ -35,11 +35,25 @@ CHAT = Chat(40, 'supergroup', title='Group')
 class FakeBot:
     def __init__(self, admins=()):
         self.sent = []
+        self.markups = []
+        self.alerts = []
+        self.edits = []
         self.admins = admins
 
-    async def send_message(self, chat_id, text=None, **kwargs):
+    async def send_message(self, chat_id, text=None, reply_markup=None, **kwargs):
         self.sent.append((chat_id, text))
+        self.markups.append(reply_markup)
         await asyncio.sleep(0)
+        return SimpleNamespace(message_id=100 + len(self.sent))
+
+    async def answer_callback_query(self, query_id, text=None, show_alert=False):
+        self.alerts.append(text)
+
+    async def edit_message_text(self, chat_id, message_id, text, reply_markup=None):
+        self.edits.append((message_id, text, reply_markup))
+
+    async def edit_message_reply_markup(self, chat_id, message_id, reply_markup=None):
+        self.edits.append((message_id, None, reply_markup))
 
     async def get_chat_administrators(self, chat_id):
         return [SimpleNamespace(user=user) for user in self.admins]
@@ -228,3 +242,88 @@ def test_turns_count_as_activity():
     assert game.idle_seconds() >= 1000
     game.turn()
     assert game.idle_seconds() < 1
+
+
+def _tap(user, game, mode, message_id=101):
+    message = SimpleNamespace(
+        chat=CHAT,
+        message_id=message_id,
+        message_thread_id=None,
+        is_topic_message=False,
+    )
+    return SimpleNamespace(
+        callback_query=SimpleNamespace(
+            id='cb1',
+            from_user=user,
+            data=f'mode:{game.id}:{mode}',
+            message=message,
+        ),
+        effective_user=user,
+        effective_chat=CHAT,
+        effective_message=message,
+        message=None,
+        chosen_inline_result=None,
+        inline_query=None,
+    )
+
+
+@pytest.mark.asyncio
+async def test_new_game_shows_the_mode_with_buttons():
+    context = _context()
+
+    await bot.new_game(_new_update(CREATOR), context)
+
+    game = gm.game_for_chat_topic(CHAT.id, None)
+    assert game is not None
+    mode = bot.mode_name(bot.DEFAULT_GAMEMODE)
+    assert f'Game mode: {mode}' in _texts(context)[0]
+    buttons = [b for row in context.bot.markups[0].inline_keyboard for b in row]
+    assert [b.callback_data for b in buttons] == [
+        f'mode:{game.id}:{mode}' for mode in bot.GAME_MODES
+    ]
+    assert game.lobby_message_id == 101
+
+
+@pytest.mark.asyncio
+async def test_only_the_creator_changes_the_mode_with_a_button():
+    context = _context()
+    await bot.new_game(_new_update(CREATOR), context)
+    game = gm.game_for_chat_topic(CHAT.id, None)
+    assert game is not None
+    game.mode = 'classic'
+
+    await bot.change_mode(_tap(STRANGER, game, 'wild'), context)
+    assert game.mode == 'classic'
+    assert context.bot.alerts == ['Only the game creator can change the game mode.']
+
+    await bot.change_mode(_tap(CREATOR, game, 'wild'), context)
+    assert game.mode == 'wild'
+    assert _texts(context)[-1] == 'Gamemode changed to 🐉 Wild'
+    message_id, text, markup = context.bot.edits[-1]
+    assert message_id == 101
+    assert 'Game mode: 🐉 Wild' in text
+    assert markup is not None
+
+
+@pytest.mark.asyncio
+async def test_mode_buttons_go_away_once_the_game_started():
+    game = _running_game()
+    context = _context()
+
+    await bot.change_mode(_tap(CREATOR, game, 'wild'), context)
+
+    assert game.mode == 'classic'
+    assert context.bot.alerts == ['The game has already started']
+    assert context.bot.edits == [(101, None, None)]
+
+
+@pytest.mark.asyncio
+async def test_mode_buttons_of_an_ended_game_go_away():
+    game = _lobby()
+    gm.end_game(game)
+    context = _context()
+
+    await bot.change_mode(_tap(CREATOR, game, 'wild'), context)
+
+    assert context.bot.alerts == ['This game has already ended.']
+    assert context.bot.edits == [(101, None, None)]
