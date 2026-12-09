@@ -1,7 +1,10 @@
 # Notes for code review
 
 Telegram UNO bot on python-telegram-bot 22 (async) with Pony ORM on SQLite.
-Flat module layout, no package. Run the tests with `uv run pytest`.
+Flat module layout, no package. Run the tests with `uv run pytest`. Code must
+pass `uv run ruff format --check`, `uv run ruff check` and `uv run ty check`.
+Handlers assert Optional Telegram fields their filters guarantee (for example
+`assert message is not None` under `filters.UpdateType.MESSAGE`).
 
 ## Concurrency
 

@@ -27,6 +27,6 @@ For testing, `debug_commands` (or the `DEBUG_COMMANDS` environment variable) add
 
 Then run the bot with `uv run bot.py`.
 
-To run the tests: `uv run pytest`.
+To run the tests: `uv run pytest`. CI also checks formatting, lint and types with `uv run ruff format --check`, `uv run ruff check` and `uv run ty check`.
 
 Code documentation is minimal but there.
