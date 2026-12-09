@@ -12,3 +12,4 @@ stuff/
 test/
 chart/
 .ruff_cache
+.vscode

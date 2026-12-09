@@ -81,3 +81,6 @@ data/
 images/api_auth.json
 images/sticker_config.json
 images/sticker_uploader.session
+
+# Personal VS Code launch configurations
+.vscode/launch.json
