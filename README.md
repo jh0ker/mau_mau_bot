@@ -5,7 +5,7 @@
 Telegram Bot that allows you to play the popular card game UNO via inline queries. The bot currently runs as [@unobot](http://telegram.me/unobot).
 
 To run the bot yourself, you will need:
-- Python 3.11 or newer
+- Python 3.14 (Pony ORM does not support 3.15 yet)
 - [uv](https://docs.astral.sh/uv/), which installs the dependencies ([python-telegram-bot](https://github.com/python-telegram-bot/python-telegram-bot) and [Pony ORM](https://ponyorm.com/))
 
 ## Setup

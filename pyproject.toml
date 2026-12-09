@@ -4,7 +4,7 @@ version = "0.0.0"
 description = "Telegram bot to play UNO in group chats"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
-requires-python = ">=3.11"
+requires-python = ">=3.14,<3.15"
 dependencies = [
     "python-telegram-bot[http2,job-queue,rate-limiter]==22.8",
     "pony==0.7.20",

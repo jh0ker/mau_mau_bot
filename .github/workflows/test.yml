@@ -7,18 +7,12 @@ on:
 
 jobs:
   pytest:
-    name: "pytest (python ${{ matrix.python }})"
+    name: "pytest"
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.11", "3.14"]
     steps:
       - uses: actions/checkout@v4
 
       - uses: astral-sh/setup-uv@v6
-        with:
-          python-version: ${{ matrix.python }}
 
       - name: Install gettext
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gettext
