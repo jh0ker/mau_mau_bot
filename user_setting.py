@@ -20,11 +20,13 @@ from pony.orm import Optional, PrimaryKey
 from database import db
 
 
-class UserSetting(db.Entity):  # ty: ignore[unsupported-base]  Pony's metaclass
-    id = PrimaryKey(int, auto=False, size=64)  # Telegram User ID
-    lang = Optional(str, default='')  # The language setting for this user
-    stats = Optional(bool, default=False)  # Opt-in to keep game statistics
-    first_places = Optional(int, default=0)  # Nr. of games won in first place
-    games_played = Optional(int, default=0)  # Nr. of games completed
-    cards_played = Optional(int, default=0)  # Nr. of cards played total
-    use_keyboards = Optional(bool, default=False)  # Use keyboards (unused)
+# The annotations give ty the type of a loaded value. Apart from id and lang
+# the columns allow NULL.
+class UserSetting(db.Entity):
+    id: int = PrimaryKey(int, auto=False, size=64)  # Telegram User ID
+    lang: str = Optional(str, default='')  # The language setting for this user
+    stats: bool | None = Optional(bool, default=False)  # Opt-in to keep game statistics
+    first_places: int | None = Optional(int, default=0)  # Games won in first place
+    games_played: int | None = Optional(int, default=0)  # Games completed
+    cards_played: int | None = Optional(int, default=0)  # Cards played in total
+    use_keyboards: bool | None = Optional(bool, default=False)  # Unused

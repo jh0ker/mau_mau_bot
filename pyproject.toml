@@ -31,8 +31,18 @@ asyncio_default_fixture_loop_scope = "function"
 quote-style = "preserve"
 
 [tool.ruff.lint]
+# ty treats an unannotated parameter as Unknown and checks nothing that
+# flows from it.
+extend-select = ["ANN001", "ANN002", "ANN003", "ANN201", "ANN202", "ANN204", "ANN206"]
 # Merging if-branches with the same body hides which rule each branch checks.
 ignore = ["SIM114"]
+
+[tool.ruff.lint.flake8-annotations]
+mypy-init-return = true
+
+[tool.ruff.lint.per-file-ignores]
+"test/**" = ["ANN"]
+"images/**" = ["ANN"]
 
 [tool.ty.environment]
 python-platform = "linux"
@@ -47,3 +57,12 @@ include = ["test/**"]
 [tool.ty.overrides.rules]
 # Tests pass duck-typed fakes to handlers on purpose.
 invalid-argument-type = "ignore"
+
+[[tool.ty.overrides]]
+include = ["topic.py", "user_setting.py"]
+
+[tool.ty.overrides.rules]
+# ty cannot see through Pony's metaclass: it does not know the base class, and
+# a field is declared with the type of its value, not of its Pony attribute.
+unsupported-base = "ignore"
+invalid-assignment = "ignore"

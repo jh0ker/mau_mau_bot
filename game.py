@@ -18,10 +18,18 @@
 import logging
 import uuid
 from datetime import datetime
+from typing import TYPE_CHECKING, Any
+
+from telegram import Chat, User
+from telegram.ext import Job
 
 import card as c
+from card import Card
 from config import ADMIN_LIST, DEFAULT_GAMEMODE, ENABLE_TRANSLATIONS, OPEN_LOBBY
 from deck import Deck
+
+if TYPE_CHECKING:
+    from player import Player
 
 logger = logging.getLogger(__name__)
 
@@ -29,37 +37,37 @@ logger = logging.getLogger(__name__)
 class Game:
     """This class represents a game of UNO"""
 
-    current_player = None
+    current_player: Player | None = None
     reversed = False
     choosing_color = False
     started = False
     draw_counter = 0
     players_won = 0
-    starter = None
-    mode = DEFAULT_GAMEMODE
-    job = None
-    open = OPEN_LOBBY
-    translate = ENABLE_TRANSLATIONS
+    starter: User | None = None
+    mode: str = DEFAULT_GAMEMODE
+    job: Job[Any] | None = None
+    open: bool = OPEN_LOBBY
+    translate: bool = ENABLE_TRANSLATIONS
 
-    def __init__(self, chat):
+    def __init__(self, chat: Chat):
         self.chat = chat
         self.id = uuid.uuid4().hex[:12]
-        self.last_card = None
-        self.thread_id = None
-        self.topic_name = None
-        self.owner = list(ADMIN_LIST) if ADMIN_LIST else []
+        self.last_card: Card | None = None
+        self.thread_id: int | None = None
+        self.topic_name: str | None = None
+        self.owner: list[int] = list(ADMIN_LIST) if ADMIN_LIST else []
         self.last_activity = datetime.now()
 
         self.deck = Deck()
 
-    def __str__(self):
+    def __str__(self) -> str:
         topic = f", topic {self.thread_id}" if self.thread_id is not None else ""
         return f'game {self.id} in "{self.chat.title}" (chat {self.chat.id}{topic})'
 
     @property
-    def players(self):
+    def players(self) -> list[Player]:
         """Returns a list of all players in this game"""
-        players = []
+        players: list[Player] = []
         if not self.current_player:
             return players
 
@@ -71,7 +79,7 @@ class Game:
             itplayer = itplayer.next
         return players
 
-    def start(self):
+    def start(self) -> None:
         if self.mode == None or self.mode != "wild":
             self.deck._fill_classic_()
         else:
@@ -81,22 +89,22 @@ class Game:
         self.started = True
         self.last_activity = datetime.now()
 
-    def mark_activity(self):
+    def mark_activity(self) -> None:
         self.last_activity = datetime.now()
 
-    def idle_seconds(self):
+    def idle_seconds(self) -> float:
         """Seconds since the game was created or started, a player joined,
         drew or played, or the turn changed."""
         return (datetime.now() - self.last_activity).total_seconds()
 
-    def set_mode(self, mode):
+    def set_mode(self, mode: str) -> None:
         self.mode = mode
 
-    def reverse(self):
+    def reverse(self) -> None:
         """Reverses the direction of game"""
         self.reversed = not self.reversed
 
-    def turn(self):
+    def turn(self) -> None:
         """Marks the turn as over and change the current player"""
         assert self.current_player is not None
         self.current_player = self.current_player.next
@@ -105,7 +113,7 @@ class Game:
         self.choosing_color = False
         self.last_activity = self.current_player.turn_started
 
-    def _first_card_(self):
+    def _first_card_(self) -> None:
         # In case that the player did not select a game mode
         if not self.deck.cards:
             self.set_mode(DEFAULT_GAMEMODE)
@@ -118,7 +126,7 @@ class Game:
 
         self.play_card(card)
 
-    def play_card(self, card):
+    def play_card(self, card: Card) -> None:
         """
         Plays a card and triggers its effects.
         Should be called only from Player.play or on game start to play the
@@ -149,7 +157,7 @@ class Game:
         else:
             self.choosing_color = True
 
-    def choose_color(self, color):
+    def choose_color(self, color: str) -> None:
         """Carries out the color choosing and turns the game"""
         assert self.last_card is not None
         self.last_card.color = color

@@ -1,9 +1,10 @@
 import asyncio
 import logging
+from typing import TYPE_CHECKING, Any
 
 from apscheduler.jobstores.base import JobLookupError
 from pony.orm import db_session
-from telegram.ext import ContextTypes
+from telegram.ext import ContextTypes, JobQueue
 
 import card as c
 from config import IDLE_GAME_TIMEOUT, MIN_FAST_TURN_TIME, TIME_REMOVAL_AFTER_SKIP
@@ -14,10 +15,14 @@ from shared_vars import gm
 from user_setting import UserSetting
 from utils import display_name, fire_and_forget, game_is_running, log_name, send_async
 
+if TYPE_CHECKING:
+    from game import Game
+    from player import Player
+
 logger = logging.getLogger(__name__)
 
 
-def end_game(game, reason):
+def end_game(game: Game, reason: str) -> None:
     """End the game and, now and then, advertise the other UNO bots.
     ``reason`` goes to the log."""
     logger.info("%s: ended, %s", game, reason)
@@ -30,7 +35,7 @@ def end_game(game, reason):
 IDLE_SWEEP_INTERVAL = 3600
 
 
-async def end_idle_games(context: ContextTypes.DEFAULT_TYPE):
+async def end_idle_games(context: ContextTypes.DEFAULT_TYPE) -> None:
     """Job-queue callback: end every game and lobby without a move for
     IDLE_GAME_TIMEOUT seconds. It sends nothing, since players who left a
     game that long ago don't want a message about it."""
@@ -55,7 +60,12 @@ async def end_idle_games(context: ContextTypes.DEFAULT_TYPE):
 
 
 class Countdown:
-    def __init__(self, player, job_queue, locales=None):
+    def __init__(
+        self,
+        player: Player,
+        job_queue: JobQueue[Any],
+        locales: list[str] | None = None,
+    ):
         self.player = player
         self.job_queue = job_queue
         self.locales = locales or []
@@ -66,7 +76,7 @@ class Countdown:
 # under the game's lock (UnoUpdateProcessor) and send the messages afterwards.
 
 
-def is_action_allowed(game, player, action):
+def is_action_allowed(game: Game, player: Player, action: str) -> bool:
     """Whether ``action`` (the base id of an inline result) is a legal move
     for ``player`` right now.
 
@@ -85,6 +95,7 @@ def is_action_allowed(game, player, action):
     if action == 'pass':
         return player.drew
     if action == 'call_bluff':
+        assert game.last_card is not None
         return game.last_card.special == c.DRAW_FOUR and game.draw_counter > 0
     try:
         card = c.from_str(action)
@@ -93,10 +104,11 @@ def is_action_allowed(game, player, action):
     return card in player.playable_cards()
 
 
-def do_skip(player):
+def do_skip(player: Player) -> list[str]:
     """Skip the current player of ``player``'s game. Returns the messages."""
     game = player.game
     skipped_player = game.current_player
+    assert skipped_player is not None
 
     if skipped_player.waiting_time > 0:
         skipped_player.anti_cheat += 1
@@ -109,6 +121,7 @@ def do_skip(player):
             pass
 
         game.turn()
+        assert game.current_player is not None
         logger.info(
             "%s: %s skipped, %d seconds left",
             game,
@@ -143,6 +156,7 @@ def do_skip(player):
     logger.info(
         "%s: %s ran out of time and was removed", game, log_name(skipped_player.user)
     )
+    assert game.current_player is not None
     return [
         __(
             "{name1} ran out of time "
@@ -156,21 +170,21 @@ def do_skip(player):
     ]
 
 
-def do_play_card(player, card_id):
+def do_play_card(player: Player, card_id: str) -> list[str]:
     """Play the selected card. Returns the messages to send."""
     card = c.from_str(card_id)
     player.play(card)
     game = player.game
     user = player.user
-    messages = []
+    messages: list[str] = []
 
     with db_session:
-        us = UserSetting.get(id=user.id)
+        us: UserSetting | None = UserSetting.get(id=user.id)
         if not us:
             us = UserSetting(id=user.id)
 
         if us.stats:
-            us.cards_played += 1
+            us.cards_played = (us.cards_played or 0) + 1
 
     if game.choosing_color:
         messages.append(__("Please choose a color", multi=game.translate))
@@ -184,12 +198,12 @@ def do_play_card(player, card_id):
         )
 
         with db_session:
-            us = UserSetting.get(id=user.id)
+            us: UserSetting | None = UserSetting.get(id=user.id)
             if us and us.stats:
-                us.games_played += 1
+                us.games_played = (us.games_played or 0) + 1
 
                 if game.players_won == 0:
-                    us.first_places += 1
+                    us.first_places = (us.first_places or 0) + 1
 
         game.players_won += 1
         logger.info(
@@ -201,21 +215,24 @@ def do_play_card(player, card_id):
         except NotEnoughPlayersError:
             messages.append(__("Game ended!", multi=game.translate))
 
+            assert game.current_player is not None
             with db_session:
-                us2 = UserSetting.get(id=game.current_player.user.id)
+                us2: UserSetting | None = UserSetting.get(
+                    id=game.current_player.user.id
+                )
                 if us2 and us2.stats:
-                    us2.games_played += 1
+                    us2.games_played = (us2.games_played or 0) + 1
 
             end_game(game, "one player left")
 
     return messages
 
 
-def do_draw(player):
+def do_draw(player: Player) -> list[str]:
     """Draw for the player. Returns the messages to send."""
     game = player.game
     draw_counter_before = game.draw_counter
-    messages = []
+    messages: list[str] = []
 
     try:
         player.draw()
@@ -224,6 +241,7 @@ def do_draw(player):
             __("There are no more cards in the deck.", multi=game.translate)
         )
 
+    assert game.last_card is not None
     if (
         game.last_card.value == c.DRAW_TWO or game.last_card.special == c.DRAW_FOUR
     ) and draw_counter_before > 0:
@@ -232,10 +250,10 @@ def do_draw(player):
     return messages
 
 
-def do_call_bluff(player):
+def do_call_bluff(player: Player) -> list[str]:
     """Resolve a bluff call against the previous player. Returns the messages."""
     game = player.game
-    messages = []
+    messages: list[str] = []
 
     if player.prev.bluffing:
         messages.append(
@@ -269,8 +287,11 @@ def do_call_bluff(player):
     return messages
 
 
-def start_player_countdown(game, job_queue):
+def start_player_countdown(game: Game, job_queue: JobQueue[Any] | None) -> None:
+    # PTB types the job queue as optional; the job-queue extra is installed.
+    assert job_queue is not None
     player = game.current_player
+    assert player is not None
     time = player.waiting_time
 
     time = max(time, MIN_FAST_TURN_TIME)
@@ -292,7 +313,7 @@ def start_player_countdown(game, job_queue):
         player.game.job = job
 
 
-async def skip_job(context: ContextTypes.DEFAULT_TYPE):
+async def skip_job(context: ContextTypes.DEFAULT_TYPE) -> None:
     """Job-queue callback fired when a player's turn timer elapses.
 
     Runs outside the update flow, so it takes the game's lock itself.

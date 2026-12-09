@@ -21,18 +21,23 @@ import logging
 import os
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
+from typing import TYPE_CHECKING, Any
 
 from pony.orm import db_session
 from telegram import (
+    Bot,
     BotCommand,
     Chat,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     InlineQueryResultsButton,
+    Message,
     Update,
+    User,
 )
 from telegram.constants import InlineQueryLimit, ParseMode
 from telegram.ext import (
+    Application,
     CallbackQueryHandler,
     ChosenInlineResultHandler,
     CommandHandler,
@@ -120,18 +125,22 @@ from utils import (
     user_is_creator_or_admin,
 )
 
+if TYPE_CHECKING:
+    from game import Game
+    from player import Player
+
 logger = logging.getLogger(__name__)
 
 
 GAME_MODES = ('classic', 'fast', 'wild', 'text')
 
 
-def get_thread_id(update):
+def get_thread_id(update: Update) -> int | None:
     """The forum topic the update's message was sent in, or None."""
     return topic_id(update.effective_message)
 
 
-def topic_name(message):
+def topic_name(message: Message) -> str | None:
     """The name of the forum topic a message was sent in, or None.
 
     A renamed topic's name is in the database. Otherwise it comes from the
@@ -142,27 +151,27 @@ def topic_name(message):
     if thread_id is None:
         return None
     with db_session:
-        topic = Topic.get(chat_id=message.chat.id, thread_id=thread_id)
+        topic: Topic | None = Topic.get(chat_id=message.chat.id, thread_id=thread_id)
         if topic is not None:
             return topic.name
     created = getattr(message.reply_to_message, 'forum_topic_created', None)
     return created.name if created is not None else None
 
 
-async def announce(bot, game, messages):
+async def announce(bot: Bot, game: Game, messages: list[str]) -> None:
     """Send messages to the game's chat and topic, in order."""
     for text in messages:
         await send_async(bot, game.chat.id, text=text, message_thread_id=game.thread_id)
 
 
-def _game_in_chat(chat_id, thread_id):
+def _game_in_chat(chat_id: int, thread_id: int | None) -> Game | None:
     """The active game in this ``(chat, thread)`` or ``None``. A user typing
     in General can only act on the General game, never on a topic's game."""
     return gm.game_for_chat_topic(chat_id, thread_id)
 
 
 @user_locale
-async def notify_me(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def notify_me(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handler for /notify_me command, pm people for next game"""
     message = update.message
     assert message is not None
@@ -185,7 +194,7 @@ async def notify_me(update: Update, context: ContextTypes.DEFAULT_TYPE):
             gm.remind_dict[chat_id] = {user.id}
 
 
-async def can_replace_game(game, user, bot, chat):
+async def can_replace_game(game: Game, user: User, bot: Bot, chat: Chat) -> bool:
     """Whether ``user`` may start a new game over ``game``.
 
     Anyone may replace a lobby that has not started, or a game nobody has
@@ -200,7 +209,7 @@ async def can_replace_game(game, user, bot, chat):
 
 
 @user_locale
-async def new_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def new_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handler for the /new command"""
     message = update.message
     assert message is not None
@@ -273,12 +282,13 @@ async def new_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 @user_locale
-async def kill_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def kill_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handler for the /kill command"""
     message = update.message
     assert message is not None
     chat = message.chat
     user = message.from_user
+    assert user is not None
     thread_id = get_thread_id(update)
     game = _game_in_chat(chat.id, thread_id)
 
@@ -305,6 +315,7 @@ async def kill_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
     else:
+        assert game.starter is not None
         await send_async(
             context.bot,
             chat.id,
@@ -317,11 +328,13 @@ async def kill_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 @user_locale
-async def join_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def join_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handler for the /join command"""
     message = update.message
     assert message is not None
     chat = message.chat
+    user = message.from_user
+    assert user is not None
     thread_id = get_thread_id(update)
 
     if message.chat.type == 'private':
@@ -329,7 +342,7 @@ async def join_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     try:
-        gm.join_game(message.from_user, chat, thread_id=thread_id)
+        gm.join_game(user, chat, thread_id=thread_id)
 
     except LobbyClosedError:
         game = _game_in_chat(chat.id, thread_id)
@@ -376,7 +389,7 @@ async def join_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     # Success — confirm in the topic of the game the player just joined
-    player = gm.player_for_user_in_chat(message.from_user, chat, thread_id=thread_id)
+    player = gm.player_for_user_in_chat(user, chat, thread_id=thread_id)
     game_thread = player.game.thread_id if player else thread_id
     if player:
         logger.info("%s: %s joined", player.game, log_name(player.user))
@@ -390,12 +403,13 @@ async def join_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 @user_locale
-async def leave_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def leave_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handler for the /leave command"""
     message = update.message
     assert message is not None
     chat = message.chat
     user = message.from_user
+    assert user is not None
     thread_id = get_thread_id(update)
 
     player = gm.player_for_user_in_chat(user, chat, thread_id=thread_id)
@@ -442,6 +456,7 @@ async def leave_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
         start_player_countdown(game, context.job_queue)
 
     if game.started:
+        assert game.current_player is not None
         await send_async(
             context.bot,
             chat.id,
@@ -464,7 +479,7 @@ async def leave_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 @user_locale
-async def kick_player(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def kick_player(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handler for the /kick command"""
     message = update.message
     assert message is not None
@@ -475,6 +490,7 @@ async def kick_player(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     chat = message.chat
     user = message.from_user
+    assert user is not None
     thread_id = get_thread_id(update)
     game = _game_in_chat(chat.id, thread_id)
 
@@ -505,7 +521,11 @@ async def kick_player(update: Update, context: ContextTypes.DEFAULT_TYPE):
         reply = message.reply_to_message
         # In a forum topic every plain message carries the topic's creation
         # message as reply_to_message; that is not a reply to a player.
-        if reply is not None and reply.forum_topic_created is None:
+        if (
+            reply is not None
+            and reply.forum_topic_created is None
+            and reply.from_user is not None
+        ):
             kicked = reply.from_user
             kicked_player = gm.player_for_user_in_chat(
                 kicked, chat, thread_id=thread_id
@@ -572,6 +592,7 @@ async def kick_player(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )
             return
 
+        assert game.current_player is not None
         await send_async(
             context.bot,
             chat.id,
@@ -583,6 +604,7 @@ async def kick_player(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
     else:
+        assert game.starter is not None
         await send_async(
             context.bot,
             chat.id,
@@ -594,10 +616,10 @@ async def kick_player(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
 
-def game_title(game):
+def game_title(game: Game) -> str:
     """Chat title of a game, with the topic when it lives in one."""
     if game.thread_id is None:
-        return game.chat.title
+        return game.chat.title or ''
     if game.topic_name is None:
         return _("{group} (topic {topic})").format(
             group=game.chat.title, topic=game.thread_id
@@ -606,7 +628,7 @@ def game_title(game):
 
 
 @user_locale
-async def select_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def select_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handler for callback queries to select the current game"""
     query = update.callback_query
     assert query is not None
@@ -629,6 +651,7 @@ async def select_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     gm.userid_current[user_id] = player
+    assert game is not None
 
     back = [
         [InlineKeyboardButton(text=_("Back to last group"), switch_inline_query='')]
@@ -661,7 +684,7 @@ async def select_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
-async def status_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def status_update(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Remove a user who left the group from every game in the chat.
 
     Telegram only says the user left the group, not which topics they were
@@ -695,7 +718,7 @@ async def status_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 await remove_departed_player(context, game, user)
 
 
-async def topic_edited(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def topic_edited(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Save a renamed topic's name, for its running game and later ones."""
     message = update.message
     assert message is not None
@@ -708,7 +731,7 @@ async def topic_edited(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     chat_id = message.chat.id
     with db_session:
-        topic = Topic.get(chat_id=chat_id, thread_id=thread_id)
+        topic: Topic | None = Topic.get(chat_id=chat_id, thread_id=thread_id)
         if topic is None:
             Topic(chat_id=chat_id, thread_id=thread_id, name=name)
         else:
@@ -718,7 +741,7 @@ async def topic_edited(update: Update, context: ContextTypes.DEFAULT_TYPE):
         game.topic_name = name
 
 
-async def chat_migrated(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def chat_migrated(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Move the games of a group that became a supergroup to its new id.
 
     Telegram sends one message in the old group (migrate_to_chat_id) and one
@@ -735,6 +758,7 @@ async def chat_migrated(update: Update, context: ContextTypes.DEFAULT_TYPE):
         new_chat.set_bot(context.bot)
     else:
         old_id = message.migrate_from_chat_id
+        assert old_id is not None
         new_chat = message.chat
 
     games = gm.games_in_chat(old_id)
@@ -751,7 +775,9 @@ async def chat_migrated(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )
 
 
-async def remove_departed_player(context, game, user):
+async def remove_departed_player(
+    context: ContextTypes.DEFAULT_TYPE, game: Game, user: User
+) -> None:
     """Take ``user`` out of ``game`` and announce it. Runs under the game's lock."""
     chat = game.chat
     player = gm.player_for_user_in_chat(user, chat, thread_id=game.thread_id)
@@ -789,7 +815,7 @@ async def remove_departed_player(context, game, user):
 
 @game_locales
 @user_locale
-async def start_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def start_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handler for the /start command"""
     message = update.message
     assert message is not None
@@ -854,6 +880,7 @@ async def start_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     )
                 ]
             ]
+            assert game.current_player is not None
             first_message = __(
                 "First player: {name}\n"
                 "Use /close to stop people from joining the game.\n"
@@ -918,7 +945,7 @@ async def start_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 @user_locale
-async def close_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def close_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handler for the /close command"""
     message = update.message
     assert message is not None
@@ -948,6 +975,7 @@ async def close_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     else:
+        assert game.starter is not None
         await send_async(
             context.bot,
             chat.id,
@@ -961,7 +989,7 @@ async def close_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 @user_locale
-async def open_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def open_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handler for the /open command"""
     message = update.message
     assert message is not None
@@ -990,6 +1018,7 @@ async def open_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
     else:
+        assert game.starter is not None
         await send_async(
             context.bot,
             chat.id,
@@ -1003,7 +1032,9 @@ async def open_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 @user_locale
-async def enable_translations(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def enable_translations(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
     """Handler for the /enable_translations command"""
     message = update.message
     assert message is not None
@@ -1033,6 +1064,7 @@ async def enable_translations(update: Update, context: ContextTypes.DEFAULT_TYPE
         return
 
     else:
+        assert game.starter is not None
         await send_async(
             context.bot,
             chat.id,
@@ -1046,7 +1078,9 @@ async def enable_translations(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 
 @user_locale
-async def disable_translations(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def disable_translations(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
     """Handler for the /disable_translations command"""
     message = update.message
     assert message is not None
@@ -1080,6 +1114,7 @@ async def disable_translations(update: Update, context: ContextTypes.DEFAULT_TYP
         return
 
     else:
+        assert game.starter is not None
         await send_async(
             context.bot,
             chat.id,
@@ -1094,12 +1129,13 @@ async def disable_translations(update: Update, context: ContextTypes.DEFAULT_TYP
 
 @game_locales
 @user_locale
-async def skip_player(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def skip_player(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handler for the /skip command"""
     message = update.message
     assert message is not None
     chat = message.chat
     user = message.from_user
+    assert user is not None
     thread_id = get_thread_id(update)
 
     player = gm.player_for_user_in_chat(user, chat, thread_id=thread_id)
@@ -1128,6 +1164,7 @@ async def skip_player(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     skipped_player = game.current_player
+    assert skipped_player is not None
 
     started = skipped_player.turn_started
     now = datetime.now()
@@ -1155,7 +1192,7 @@ async def skip_player(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 @game_locales
 @user_locale
-async def reply_to_query(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def reply_to_query(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """
     Handler for inline queries.
     Builds the result list for inline queries and answers to the client.
@@ -1172,11 +1209,9 @@ async def reply_to_query(update: Update, context: ContextTypes.DEFAULT_TYPE):
         # Typing @bot by hand later should open the game used last.
         gm.userid_current[user_id] = player
         game = player.game
-    else:
-        game = None
-        add_no_game(results)
+        # A player is in the game, so it has a current player.
+        assert game.current_player is not None
 
-    if game is not None:
         # The game has not started.
         # The creator may change the game mode, other users just get a "game has not started" message.
         if not game.started:
@@ -1199,6 +1234,7 @@ async def reply_to_query(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 else:
                     add_pass(results, game)
 
+                assert game.last_card is not None
                 if game.last_card.special == c.DRAW_FOUR and game.draw_counter:
                     add_call_bluff(results, game)
 
@@ -1240,14 +1276,18 @@ async def reply_to_query(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         if len(gm.userid_players.get(user_id, ())) > 1:
             switch = _('Current game: {game}').format(game=game_title(game))
+    else:
+        add_no_game(results)
 
     # Re-encode every result_id as <game_id>:<base_id>:<anti_cheat> so the
     # UpdateProcessor can route ChosenInlineResult updates to the right game
     # lock and process_result can resolve the game directly. Non-game results
     # (no_game sentinel) are tagged with the pseudo game-id 'none' so the
     # decode contract stays uniform.
-    if game is not None:
-        encode_results_list(results, game_id=game.id, anti_cheat=player.anti_cheat)
+    if player is not None:
+        encode_results_list(
+            results, game_id=player.game.id, anti_cheat=player.anti_cheat
+        )
     else:
         encode_results_list(results, game_id=PSEUDO_GAME_ID, anti_cheat=0)
 
@@ -1269,7 +1309,7 @@ async def reply_to_query(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 @game_locales
 @user_locale
-async def process_result(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def process_result(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """
     Handler for chosen inline results.
     Checks the players actions and acts accordingly.
@@ -1375,6 +1415,7 @@ async def process_result(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await announce(context.bot, game, messages)
 
     if running:
+        assert game.current_player is not None
         nextplayer_message = __("Next player: {name}", multi=game.translate).format(
             name=display_name(game.current_player.user)
         )
@@ -1395,7 +1436,7 @@ async def process_result(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
 
-def reset_waiting_time(player):
+def reset_waiting_time(player: Player) -> list[str]:
     """Reset a player's skip timer. Returns the notice to send, if any."""
     if player.waiting_time >= WAITING_TIME:
         return []
@@ -1409,7 +1450,7 @@ def reset_waiting_time(player):
     ]
 
 
-async def post_init(application):
+async def post_init(application: Application[Any, Any, Any, Any, Any, Any]) -> None:
     """Set bot commands and validate configuration on startup"""
     me = await application.bot.get_me()
     logger.info("Running as @%s", me.username)
@@ -1444,12 +1485,12 @@ async def post_init(application):
     load_stats.start(STATS_INTERVAL)
 
 
-async def post_stop(application):
+async def post_stop(application: Application[Any, Any, Any, Any, Any, Any]) -> None:
     load_stats.stop()
     await drain_background_tasks()
 
 
-def setup_logging():
+def setup_logging() -> None:
     handlers: list[logging.Handler] = [logging.StreamHandler()]
     if LOG_FILE:
         directory = os.path.dirname(LOG_FILE)
@@ -1474,7 +1515,7 @@ def setup_logging():
     logging.getLogger('telegram.ext.AIORateLimiter').setLevel(logging.CRITICAL)
 
 
-def main():
+def main() -> None:
     setup_logging()
 
     application.add_handler(InlineQueryHandler(reply_to_query))

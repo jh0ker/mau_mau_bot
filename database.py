@@ -15,6 +15,8 @@
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 
+import sqlite3
+
 from pony.orm import Database
 
 from config import SQLITE_WAL
@@ -27,7 +29,7 @@ db = Database()
 # commits on power loss, but not on a crash of the bot. The journal mode is
 # stored in the file, so turning WAL off has to set DELETE explicitly.
 @db.on_connect(provider='sqlite')
-def _sqlite_pragmas(db, connection):
+def _sqlite_pragmas(db: Database, connection: sqlite3.Connection) -> None:
     cursor = connection.cursor()
     if SQLITE_WAL:
         cursor.execute('PRAGMA journal_mode=WAL')

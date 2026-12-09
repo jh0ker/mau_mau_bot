@@ -22,8 +22,10 @@ replies are English only and not in the translation template.
 """
 
 import logging
+from collections.abc import Callable
+from typing import TYPE_CHECKING
 
-from telegram import Update
+from telegram import Message, Update
 from telegram.ext import CommandHandler, ContextTypes, filters
 
 import card as c
@@ -31,6 +33,9 @@ from errors import DeckEmptyError
 from shared_vars import application, gm
 from uno_update_processor import topic_id
 from utils import display_name, log_name, send_async
+
+if TYPE_CHECKING:
+    from player import Player
 
 logger = logging.getLogger(__name__)
 
@@ -41,16 +46,18 @@ DRAW_USAGE = (
 HAND_USAGE = "Usage: /debug_hand r_7 b_skip g_reverse y_draw colorchooser draw_four"
 
 
-async def _reply(update, context, text):
+async def _reply(
+    message: Message, context: ContextTypes.DEFAULT_TYPE, text: str
+) -> None:
     await send_async(
         context.bot,
-        update.message.chat.id,
+        message.chat.id,
         text=text,
-        message_thread_id=topic_id(update.message),
+        message_thread_id=topic_id(message),
     )
 
 
-def _parse_card(name):
+def _parse_card(name: str) -> c.Card | None:
     """A Card for a name like r_7, b_skip, g_draw, draw_four or
     colorchooser, or None."""
     if name in c.SPECIALS:
@@ -61,7 +68,7 @@ def _parse_card(name):
     return None
 
 
-def draw(player, args):
+def draw(player: Player, args: list[str]) -> str | None:
     """Draw N cards, or with "max" every card but one in the deck. Returns
     the reply, or None for bad arguments."""
     if [arg.lower() for arg in args] == ['max']:
@@ -87,11 +94,11 @@ def draw(player, args):
     )
 
 
-def hand(player, args):
+def hand(player: Player, args: list[str]) -> str | None:
     """Replace the hand with the named cards. Returns the reply, or None for
     bad arguments."""
-    cards = [_parse_card(name.lower()) for name in args]
-    if not cards or None in cards:
+    cards = [card for name in args if (card := _parse_card(name.lower()))]
+    if not cards or len(cards) != len(args):
         return None
     # The old hand goes to the discard pile; the new cards are made up, so
     # the game holds more cards than the deck had.
@@ -111,32 +118,38 @@ def hand(player, args):
     )
 
 
-async def _run(update, context, action, usage):
+async def _run(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    action: Callable[[Player, list[str]], str | None],
+    usage: str,
+) -> None:
     """Run ``action`` for the sender's player in this topic's running game
     and reply with its result, or with ``usage`` for bad arguments."""
     message = update.message
-    player = gm.player_for_user_in_chat(
-        message.from_user, message.chat, thread_id=topic_id(message)
-    )
+    assert message is not None
+    user = message.from_user
+    assert user is not None
+    player = gm.player_for_user_in_chat(user, message.chat, thread_id=topic_id(message))
     if player is None:
-        await _reply(update, context, "You are not in a game here.")
+        await _reply(message, context, "You are not in a game here.")
         return
     if not player.game.started:
-        await _reply(update, context, "Start the game first.")
+        await _reply(message, context, "Start the game first.")
         return
-    text = action(player, context.args)
-    await _reply(update, context, text if text is not None else usage)
+    text = action(player, context.args or [])
+    await _reply(message, context, text if text is not None else usage)
 
 
-async def debug_draw(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def debug_draw(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await _run(update, context, draw, DRAW_USAGE)
 
 
-async def debug_hand(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def debug_hand(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await _run(update, context, hand, HAND_USAGE)
 
 
-def register():
+def register() -> None:
     new_msg = filters.UpdateType.MESSAGE & filters.ChatType.GROUPS
     application.add_handler(CommandHandler('debug_draw', debug_draw, new_msg))
     application.add_handler(CommandHandler('debug_hand', debug_hand, new_msg))

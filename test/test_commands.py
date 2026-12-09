@@ -288,7 +288,9 @@ async def test_select_game_switches_the_current_game_by_id():
     other_chat = Chat(51, 'supergroup', title='Elsewhere')
     game_there = gm.new_game(other_chat, thread_id=7)
     gm.join_game(user, other_chat, thread_id=7)
-    gm.userid_current[user.id] = gm.player_for_user_in_chat(user, CHAT)
+    current = gm.player_for_user_in_chat(user, CHAT)
+    assert current is not None
+    gm.userid_current[user.id] = current
     context = _context()
 
     await bot.select_game(_callback_update(user, game_there.id), context)

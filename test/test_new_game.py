@@ -132,6 +132,7 @@ async def test_anyone_replaces_a_lobby_that_has_not_started():
     await bot.new_game(_new_update(STRANGER), context)
 
     new = gm.game_for_chat_topic(CHAT.id, None)
+    assert new is not None
     assert new is not old
     assert gm.game_by_id(old.id) is None
     assert new.owner == [STRANGER.id] or STRANGER.id in new.owner

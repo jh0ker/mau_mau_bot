@@ -23,7 +23,10 @@ Format: ``<game_id>:<base_id>:<anti_cheat>``
 preview, no-game placeholder).
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
+
+from telegram import InlineQueryResult
 
 PSEUDO_GAME_ID = 'none'
 
@@ -39,7 +42,9 @@ def encode_result_id(*, game_id: str, base_id: str, anti_cheat: int) -> str:
     return f'{game_id}:{base_id}:{anti_cheat}'
 
 
-def encode_results_list(results, *, game_id: str, anti_cheat: int) -> None:
+def encode_results_list(
+    results: Sequence[InlineQueryResult], *, game_id: str, anti_cheat: int
+) -> None:
     """Re-encode every ``id`` in an inline-result list in-place.
 
     Telegram inline-result objects are frozen in python-telegram-bot v22, so we

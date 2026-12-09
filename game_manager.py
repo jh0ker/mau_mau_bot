@@ -16,6 +16,7 @@
 
 
 from apscheduler.jobstores.base import JobLookupError
+from telegram import Chat, User
 
 from errors import (
     AlreadyJoinedError,
@@ -38,14 +39,14 @@ class GameManager:
     and nothing in here sends messages.
     """
 
-    def __init__(self):
-        self.chatid_games = {}  # chat_id -> {thread_id: Game}
-        self.games_by_id = {}  # game.id -> Game
-        self.userid_players = {}  # user_id -> [Player]
-        self.userid_current = {}  # user_id -> Player
-        self.remind_dict = {}  # chat_id -> {user_id}
+    def __init__(self) -> None:
+        self.chatid_games: dict[int, dict[int | None, Game]] = {}
+        self.games_by_id: dict[str, Game] = {}
+        self.userid_players: dict[int, list[Player]] = {}
+        self.userid_current: dict[int, Player] = {}
+        self.remind_dict: dict[int, set[int]] = {}  # chat_id -> user ids
 
-    def new_game(self, chat, thread_id=None):
+    def new_game(self, chat: Chat, thread_id: int | None = None) -> Game:
         """Create a new game in this chat/topic. Singleton per (chat, topic)."""
         existing = self.game_for_chat_topic(chat.id, thread_id)
         if existing is not None and existing.players:
@@ -62,7 +63,7 @@ class GameManager:
         self.games_by_id[game.id] = game
         return game
 
-    def join_game(self, user, chat, thread_id=None):
+    def join_game(self, user: User, chat: Chat, thread_id: int | None = None) -> None:
         """Add a player to the game in this ``(chat, thread_id)``."""
         game = self.game_for_chat_topic(chat.id, thread_id)
         if game is None:
@@ -85,7 +86,7 @@ class GameManager:
         self.userid_players.setdefault(user.id, []).append(player)
         self.userid_current[user.id] = player
 
-    def leave_game(self, user, chat, thread_id=None):
+    def leave_game(self, user: User, chat: Chat, thread_id: int | None = None) -> None:
         """Remove a player from the game in this ``(chat, thread_id)``.
 
         Raises :class:`NoGameInChatError` if the user is not playing in that
@@ -107,7 +108,7 @@ class GameManager:
         player.leave()
         self._drop_player(player)
 
-    def end_game(self, game):
+    def end_game(self, game: Game) -> None:
         """End ``game``: forget it and drop its players from the user indexes.
 
         Safe to call for a game that has already ended."""
@@ -123,7 +124,7 @@ class GameManager:
 
         self._forget_game(game)
 
-    def move_chat(self, old_chat_id, new_chat):
+    def move_chat(self, old_chat_id: int, new_chat: Chat) -> list[Game]:
         """Move the games and /notify_me list of a group that became the
         supergroup ``new_chat``.
 
@@ -145,19 +146,19 @@ class GameManager:
             self.remind_dict.setdefault(new_chat.id, set()).update(reminders)
         return stuck
 
-    def game_for_chat_topic(self, chat_id, thread_id):
+    def game_for_chat_topic(self, chat_id: int, thread_id: int | None) -> Game | None:
         """Return the active Game for ``(chat_id, thread_id)`` or ``None``."""
         return self.chatid_games.get(chat_id, {}).get(thread_id)
 
-    def games_in_chat(self, chat_id):
+    def games_in_chat(self, chat_id: int) -> list[Game]:
         """Return every active game in ``chat_id``, one per topic."""
         return list(self.chatid_games.get(chat_id, {}).values())
 
-    def game_by_id(self, game_id):
+    def game_by_id(self, game_id: str) -> Game | None:
         """Return the active Game with the given ``game.id`` or ``None``."""
         return self.games_by_id.get(game_id)
 
-    def player_for_query(self, user_id, query):
+    def player_for_query(self, user_id: int, query: str) -> Player | None:
         """Return the ``Player`` an inline query is for, or ``None``.
 
         The "Make your choice!" button puts the game id in the query. Any
@@ -171,7 +172,9 @@ class GameManager:
                     return player
         return self.userid_current.get(user_id)
 
-    def player_for_user_in_chat(self, user, chat, thread_id=None):
+    def player_for_user_in_chat(
+        self, user: User, chat: Chat, thread_id: int | None = None
+    ) -> Player | None:
         """Return the ``Player`` for ``user`` in the ``(chat, thread_id)`` game.
 
         Returns ``None`` if the user is not in that specific game, even if
@@ -187,7 +190,7 @@ class GameManager:
 
     # -- internal helpers -------------------------------------------------
 
-    def _drop_player(self, player):
+    def _drop_player(self, player: Player) -> None:
         """Remove ``player`` from the per-user indexes."""
         user_id = player.user.id
         players = self.userid_players.get(user_id, [])
@@ -205,7 +208,7 @@ class GameManager:
         if not players:
             self.userid_players.pop(user_id, None)
 
-    def _forget_game(self, game):
+    def _forget_game(self, game: Game) -> None:
         """Drop a game from the game indexes."""
         topics = self.chatid_games.get(game.chat.id)
         if topics is not None and topics.get(game.thread_id) is game:

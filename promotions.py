@@ -4,6 +4,8 @@ Promote other UNO bots
 
 import random
 
+from telegram import Chat
+
 from utils import safe_call
 
 # Promotion messages and their weights
@@ -17,12 +19,14 @@ Also check out @UnoDemoBot, a newer version of this bot with exclusive modes and
 }
 
 
-def get_promotion():
+def get_promotion() -> str:
     """Get a random promotion message"""
     return random.choices(list(PROMOTIONS.keys()), weights=list(PROMOTIONS.values()))[0]
 
 
-async def send_promotion(chat, chance=1.0, message_thread_id=None):
+async def send_promotion(
+    chat: Chat, chance: float = 1.0, message_thread_id: int | None = None
+) -> None:
     """(Maybe) send a promotion message"""
     if random.random() <= chance:
         await safe_call(

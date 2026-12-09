@@ -32,7 +32,7 @@ db.generate_mapping(create_tables=True)
 gm = GameManager()
 
 
-def _resolve_game_id(game_id):
+def _resolve_game_id(game_id: str) -> tuple[int, int | None] | None:
     """Map a Game.id back to (chat_id, thread_id) for UpdateProcessor routing."""
     game = gm.game_by_id(game_id)
     if game is None:
