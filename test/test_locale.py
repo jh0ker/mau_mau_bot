@@ -19,10 +19,12 @@
 each other's locales."""
 
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 
 from internationalization import _, __, _locale_stack, locale_stack
+from utils import display_color_group
 
 
 @pytest.fixture(autouse=True)
@@ -84,3 +86,12 @@ def test_empty_stack_falls_back_to_english():
     assert _("one thing", "{n} things", 3) == "{n} things"
     assert __("Game ended!") == "Game ended!"
     assert __("Game ended!", multi=True) == "Game ended!"
+
+
+@pytest.mark.parametrize(
+    ('translate', 'expected'), [(True, '❤️ Red\n❤️ Rot'), (False, '❤️ Red')]
+)
+def test_group_color_names_follow_the_game_translation_setting(translate, expected):
+    game = SimpleNamespace(translate=translate)
+    with locale_stack(['en_US', 'de_DE']):
+        assert display_color_group('r', game) == expected

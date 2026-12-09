@@ -39,7 +39,7 @@ class GameManager:
     and nothing in here sends messages.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.chatid_games: dict[int, dict[int | None, Game]] = {}
         self.games_by_id: dict[str, Game] = {}
         self.userid_players: dict[int, list[Player]] = {}

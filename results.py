@@ -17,9 +17,11 @@
 
 """Defines helper functions to build the inline result list"""
 
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from telegram import (
+    InlineQueryResult,
     InlineQueryResultArticle,
     InputTextMessageContent,
 )
@@ -31,8 +33,13 @@ import card as c
 from internationalization import _, __
 from utils import display_color, display_color_group, display_name
 
+if TYPE_CHECKING:
+    from card import Card
+    from game import Game
+    from player import Player
 
-def add_choose_color(results, game):
+
+def add_choose_color(results: list[InlineQueryResult], game: Game) -> None:
     """Add choose color options"""
     for color in c.COLORS:
         results.append(
@@ -47,7 +54,9 @@ def add_choose_color(results, game):
         )
 
 
-def add_other_cards(player, results, game):
+def add_other_cards(
+    player: Player, results: list[InlineQueryResult], game: Game
+) -> None:
     """Add hand cards when choosing colors"""
 
     results.append(
@@ -64,7 +73,7 @@ def add_other_cards(player, results, game):
     )
 
 
-def player_list(game):
+def player_list(game: Game) -> list[str]:
     """Generate list of player strings"""
     return [
         _(
@@ -74,7 +83,7 @@ def player_list(game):
     ]
 
 
-def add_no_game(results):
+def add_no_game(results: list[InlineQueryResult]) -> None:
     """Add text result if user is not playing"""
     results.append(
         InlineQueryResultArticle(
@@ -91,7 +100,7 @@ def add_no_game(results):
     )
 
 
-def add_not_started(results):
+def add_not_started(results: list[InlineQueryResult]) -> None:
     """Add text result if the game has not yet started"""
     results.append(
         InlineQueryResultArticle(
@@ -104,7 +113,7 @@ def add_not_started(results):
     )
 
 
-def add_mode_classic(results):
+def add_mode_classic(results: list[InlineQueryResult]) -> None:
     """Change mode to classic"""
     results.append(
         InlineQueryResultArticle(
@@ -115,7 +124,7 @@ def add_mode_classic(results):
     )
 
 
-def add_mode_fast(results):
+def add_mode_fast(results: list[InlineQueryResult]) -> None:
     """Change mode to classic"""
     results.append(
         InlineQueryResultArticle(
@@ -126,7 +135,7 @@ def add_mode_fast(results):
     )
 
 
-def add_mode_wild(results):
+def add_mode_wild(results: list[InlineQueryResult]) -> None:
     """Change mode to classic"""
     results.append(
         InlineQueryResultArticle(
@@ -137,7 +146,7 @@ def add_mode_wild(results):
     )
 
 
-def add_mode_text(results):
+def add_mode_text(results: list[InlineQueryResult]) -> None:
     """Change mode to text"""
     results.append(
         InlineQueryResultArticle(
@@ -148,7 +157,7 @@ def add_mode_text(results):
     )
 
 
-def add_draw(player, results):
+def add_draw(player: Player, results: list[InlineQueryResult]) -> None:
     """Add option to draw"""
     n = player.game.draw_counter or 1
 
@@ -168,7 +177,7 @@ def add_draw(player, results):
     )
 
 
-def add_gameinfo(game, results):
+def add_gameinfo(game: Game, results: list[InlineQueryResult]) -> None:
     """Add option to show game info"""
 
     results.append(
@@ -180,7 +189,7 @@ def add_gameinfo(game, results):
     )
 
 
-def add_pass(results, game):
+def add_pass(results: list[InlineQueryResult], game: Game) -> None:
     """Add option to pass"""
     results.append(
         Sticker(
@@ -193,7 +202,7 @@ def add_pass(results, game):
     )
 
 
-def add_call_bluff(results, game):
+def add_call_bluff(results: list[InlineQueryResult], game: Game) -> None:
     """Add option to call a bluff"""
     results.append(
         Sticker(
@@ -206,7 +215,9 @@ def add_call_bluff(results, game):
     )
 
 
-def add_card(game, card, results, can_play):
+def add_card(
+    game: Game, card: Card, results: list[InlineQueryResult], can_play: bool
+) -> None:
     """Add an option that represents a card"""
 
     if can_play:
@@ -237,8 +248,9 @@ def add_card(game, card, results, can_play):
         )
 
 
-def game_info(game):
+def game_info(game: Game) -> InputTextMessageContent:
     players = player_list(game)
+    assert game.current_player is not None
     return InputTextMessageContent(
         _("Current player: {name}").format(name=display_name(game.current_player.user))
         + "\n"

@@ -25,7 +25,7 @@ from errors import DeckEmptyError
 class Deck:
     """This class represents a deck of cards"""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.cards: list[Card] = []
         self.graveyard: list[Card] = []
 

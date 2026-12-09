@@ -18,8 +18,10 @@
 import asyncio
 import logging
 import time
+from collections.abc import Awaitable, Coroutine
+from typing import TYPE_CHECKING, Any
 
-from telegram import Update
+from telegram import Bot, Chat, Message, Update, User
 from telegram.error import NetworkError, TelegramError
 from telegram.ext import ContextTypes
 
@@ -27,15 +29,18 @@ from internationalization import _, __
 from shared_vars import gm
 from uno_update_processor import topic_id
 
+if TYPE_CHECKING:
+    from game import Game
+
 logger = logging.getLogger(__name__)
 
-_admin_cache = {}
+_admin_cache: dict[int, tuple[list[int], float]] = {}
 _admin_cache_timeout = 60 * 60
 
-_background_tasks: set[asyncio.Task] = set()
+_background_tasks: set[asyncio.Task[Any]] = set()
 
 
-def fire_and_forget(coro):
+def fire_and_forget[T](coro: Coroutine[Any, Any, T]) -> asyncio.Task[T]:
     """Run a coroutine in the background and return its task.
 
     Call it with any async function, just leave off the await. The task is
@@ -50,7 +55,7 @@ def fire_and_forget(coro):
     return task
 
 
-def _background_task_done(task):
+def _background_task_done(task: asyncio.Task[Any]) -> None:
     _background_tasks.discard(task)
 
     if task.cancelled():
@@ -62,23 +67,13 @@ def _background_task_done(task):
         logger.error("Background task failed", exc_info=exc)
 
 
-async def drain_background_tasks(application=None):
+async def drain_background_tasks(application: object = None) -> None:
     """Wait for the background tasks to finish. Wired as the Application's
     post_stop callback, so pending sends complete before the bot shuts down."""
     await asyncio.gather(*_background_tasks, return_exceptions=True)
 
 
-def list_subtract(list1, list2):
-    """Helper function to subtract two lists and return the sorted result"""
-    list1 = list1.copy()
-
-    for x in list2:
-        list1.remove(x)
-
-    return sorted(list1)
-
-
-def display_name(user):
+def display_name(user: User) -> str:
     """Get the current players name including their username, if possible"""
     user_name = user.first_name
     if user.username:
@@ -86,12 +81,12 @@ def display_name(user):
     return user_name
 
 
-def log_name(user):
+def log_name(user: User) -> str:
     """A user's name and Telegram id, for log messages."""
     return f"{display_name(user)} [{user.id}]"
 
 
-def display_color(color):
+def display_color(color: str) -> str:
     """Convert a color code to actual color name"""
     if color == "r":
         return _("{emoji} Red").format(emoji='❤️')
@@ -101,21 +96,23 @@ def display_color(color):
         return _("{emoji} Green").format(emoji='💚')
     if color == "y":
         return _("{emoji} Yellow").format(emoji='💛')
+    raise ValueError(f"unknown color {color!r}")
 
 
-def display_color_group(color, game):
+def display_color_group(color: str, game: Game) -> str:
     """Convert a color code to actual color name"""
     if color == "r":
-        return __("{emoji} Red", game.translate).format(emoji='❤️')
+        return __("{emoji} Red", multi=game.translate).format(emoji='❤️')
     if color == "b":
-        return __("{emoji} Blue", game.translate).format(emoji='💙')
+        return __("{emoji} Blue", multi=game.translate).format(emoji='💙')
     if color == "g":
-        return __("{emoji} Green", game.translate).format(emoji='💚')
+        return __("{emoji} Green", multi=game.translate).format(emoji='💚')
     if color == "y":
-        return __("{emoji} Yellow", game.translate).format(emoji='💛')
+        return __("{emoji} Yellow", multi=game.translate).format(emoji='💛')
+    raise ValueError(f"unknown color {color!r}")
 
 
-async def error(update: object, context: ContextTypes.DEFAULT_TYPE):
+async def error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Log the exception PTB caught.
 
     Uses ``exc_info=`` so the real traceback is attached: ``logger.exception``
@@ -141,7 +138,7 @@ async def error(update: object, context: ContextTypes.DEFAULT_TYPE):
         logger.error("Error handler invoked without context.error")
 
 
-def _describe_update(update):
+def _describe_update(update: object) -> str:
     """Where an update came from: chat, topic and user ids."""
     if not isinstance(update, Update):
         return "no update"
@@ -156,7 +153,7 @@ def _describe_update(update):
     return ", ".join(parts) or f"update {update.update_id}"
 
 
-async def safe_call(coro, chat_id=None):
+async def safe_call[T](coro: Awaitable[T], chat_id: int | None = None) -> T | None:
     """Await a bot call, logging a failure instead of raising.
 
     Use it where a failed request must not abort the handler. Network
@@ -181,35 +178,37 @@ async def safe_call(coro, chat_id=None):
         return None
 
 
-async def send_async(bot, *args, **kwargs):
+async def send_async(bot: Bot, *args: Any, **kwargs: Any) -> Message | None:
     """Send a message; a failed send is logged, not raised."""
     chat_id = args[0] if args else kwargs.get('chat_id')
     return await safe_call(bot.send_message(*args, **kwargs), chat_id)
 
 
-async def answer_async(bot, *args, **kwargs):
+async def answer_async(bot: Bot, *args: Any, **kwargs: Any) -> bool | None:
     """Answer an inline query; a failure is logged, not raised."""
     return await safe_call(bot.answer_inline_query(*args, **kwargs))
 
 
-def game_is_running(game):
+def game_is_running(game: Game) -> bool:
     return gm.games_by_id.get(game.id) is game
 
 
-def user_is_creator(user, game):
+def user_is_creator(user: User, game: Game) -> bool:
     return user.id in game.owner
 
 
-async def user_is_creator_or_admin(user, game, bot, chat):
+async def user_is_creator_or_admin(
+    user: User, game: Game, bot: Bot, chat: Chat
+) -> bool:
     return user_is_creator(user, game) or await user_is_admin(bot, chat, user)
 
 
-async def user_is_admin(bot, chat, user):
+async def user_is_admin(bot: Bot, chat: Chat, user: User) -> bool:
     admin_ids = await get_admin_ids(bot, chat.id)
     return user.id in admin_ids
 
 
-async def get_admin_ids(bot, chat_id):
+async def get_admin_ids(bot: Bot, chat_id: int) -> list[int]:
     """Returns a list of admin IDs for a given chat. Results are cached for 1 hour."""
     now = time.time()
     if chat_id in _admin_cache:

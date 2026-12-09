@@ -16,11 +16,15 @@
 
 
 import gettext
+from collections.abc import Callable, Coroutine, Generator, Iterable
 from contextlib import contextmanager
 from contextvars import ContextVar
 from functools import lru_cache, wraps
+from typing import TYPE_CHECKING, Any
 
 from pony.orm import db_session
+from telegram import Chat, Update, User
+from telegram.ext import ContextTypes
 
 from locales import available_locales
 from result_id import PSEUDO_GAME_ID, decode_result_id
@@ -28,19 +32,24 @@ from shared_vars import gm
 from uno_update_processor import topic_id
 from user_setting import UserSetting
 
+if TYPE_CHECKING:
+    from game import Game
+
+type Handler = Callable[[Update, ContextTypes.DEFAULT_TYPE], Coroutine[Any, Any, None]]
+
 GETTEXT_DOMAIN = 'unobot'
 GETTEXT_DIR = 'locales'
 
-_locale_stack: ContextVar[list] = ContextVar('locale_stack')
+_locale_stack: ContextVar[list[str]] = ContextVar('locale_stack')
 
 
 class _Underscore:
     """Class to emulate flufl.i18n behaviour, but with plural support"""
 
-    def __init__(self):
+    def __init__(self) -> None:
         # A locale without a compiled .mo file (e.g. a checkout where
         # locales/compile.sh has not run) falls back to the untranslated text.
-        self.translators = {}
+        self.translators: dict[str, gettext.GNUTranslations] = {}
         for locale in available_locales:
             if locale == 'en_US':  # No translation file for en_US
                 continue
@@ -50,11 +59,11 @@ class _Underscore:
             with open(path, 'rb') as mo_file:
                 self.translators[locale] = gettext.GNUTranslations(mo_file)
 
-    def push(self, locale):
+    def push(self, locale: str) -> None:
         stack = _locale_stack.get([])
         _locale_stack.set(stack + [locale])
 
-    def pop(self):
+    def pop(self) -> str | None:
         stack = _locale_stack.get([])
         if stack:
             locale = stack[-1]
@@ -63,17 +72,23 @@ class _Underscore:
         return None
 
     @property
-    def code(self):
+    def code(self) -> str | None:
         stack = _locale_stack.get([])
         if stack:
             return stack[-1]
         return None
 
     @property
-    def locale_stack(self):
+    def locale_stack(self) -> list[str]:
         return _locale_stack.get([])
 
-    def __call__(self, singular, plural=None, n=1, locale=None):
+    def __call__(
+        self,
+        singular: str,
+        plural: str | None = None,
+        n: int = 1,
+        locale: str | None = None,
+    ) -> str:
         if not locale:
             stack = _locale_stack.get([])
             if stack:
@@ -82,7 +97,7 @@ class _Underscore:
                 locale = 'en_US'
 
         if locale not in self.translators:
-            if n == 1:
+            if n == 1 or plural is None:
                 return singular
             else:
                 return plural
@@ -98,7 +113,9 @@ class _Underscore:
 _ = _Underscore()
 
 
-def __(singular, plural=None, n=1, multi=False):
+def __(
+    singular: str, plural: str | None = None, n: int = 1, multi: bool = False
+) -> str:
     """Translates text into all locales on the stack, or English only when
     ``multi`` is off or nothing is on the stack."""
     stack = _locale_stack.get([])
@@ -117,7 +134,7 @@ def __(singular, plural=None, n=1, multi=False):
 
 
 @contextmanager
-def locale_stack(locales):
+def locale_stack(locales: Iterable[str]) -> Generator[None]:
     """Replace the current task's locale stack for the duration of the block,
     restoring the previous stack on exit (even when the block raises).
 
@@ -132,14 +149,14 @@ def locale_stack(locales):
         _locale_stack.set(saved)
 
 
-def set_locale_stack(locales):
+def set_locale_stack(locales: Iterable[str]) -> None:
     """Set the locale stack directly. Kept as a thin shim around the context
     manager for callers that don't have a natural ``with``-scope."""
     _locale_stack.set(list(locales))
 
 
 @lru_cache(maxsize=10_000)
-def user_locale_code(user_id):
+def user_locale_code(user_id: int) -> str:
     """The locale a user picked in /settings, or ``en_US``. A settings row
     created for statistics has an empty ``lang``. Cached because every
     update reads it for each player; call ``cache_clear()`` after writing
@@ -151,20 +168,21 @@ def user_locale_code(user_id):
     return 'en_US'
 
 
-def user_locale(func):
+def user_locale(func: Handler) -> Handler:
     @wraps(func)
-    async def wrapped(update, context, *pargs, **kwargs):
+    async def wrapped(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         user = _user_chat_from_update(update)[0]
+        assert user is not None
         new_stack = _locale_stack.get([]) + [user_locale_code(user.id)]
         with locale_stack(new_stack):
-            return await func(update, context, *pargs, **kwargs)
+            await func(update, context)
 
     return wrapped
 
 
-def game_locale_stack(game):
+def game_locale_stack(game: Game) -> list[str]:
     """The locales of a game's players, deduplicated, in seating order."""
-    locales = []
+    locales: list[str] = []
     for game_player in game.players:
         loc = user_locale_code(game_player.user.id)
         if loc not in locales:
@@ -172,13 +190,13 @@ def game_locale_stack(game):
     return locales
 
 
-def game_locales(func):
+def game_locales(func: Handler) -> Handler:
     @wraps(func)
-    async def wrapped(update, context, *pargs, **kwargs):
+    async def wrapped(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         user, chat, thread_id = _user_chat_from_update(update)
         player = (
             gm.player_for_user_in_chat(user, chat, thread_id=thread_id)
-            if chat is not None
+            if user is not None and chat is not None
             else None
         )
 
@@ -189,12 +207,14 @@ def game_locales(func):
                     new_stack.append(loc)
 
         with locale_stack(new_stack):
-            return await func(update, context, *pargs, **kwargs)
+            await func(update, context)
 
     return wrapped
 
 
-def _user_chat_from_update(update):
+def _user_chat_from_update(
+    update: Update,
+) -> tuple[User | None, Chat | None, int | None]:
     user = update.effective_user
     chat = update.effective_chat
     thread_id = topic_id(update.effective_message)
@@ -209,7 +229,7 @@ def _user_chat_from_update(update):
     return user, chat, thread_id
 
 
-def _game_for_inline_update(update, user):
+def _game_for_inline_update(update: Update, user: User) -> Game | None:
     """A chosen result names its game in the result id and an inline query
     may name it in the query. Otherwise the update refers to the game the
     user selected."""

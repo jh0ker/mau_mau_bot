@@ -19,10 +19,11 @@
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Any
 
+from telegram import Message
 from telegram.ext import BaseUpdateProcessor
 
 from result_id import PSEUDO_GAME_ID, decode_result_id
@@ -34,7 +35,7 @@ GameKey = tuple[int, int | None]
 GameResolver = Callable[[str], GameKey | None]
 
 
-def topic_id(message) -> int | None:
+def topic_id(message: Message | None) -> int | None:
     """The forum topic a message was sent in, or ``None``.
 
     Telegram also fills ``message_thread_id`` for replies in ordinary
@@ -52,7 +53,7 @@ class _KeyLock:
 
     __slots__ = ('lock', 'users')
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.lock = asyncio.Lock()
         self.users = 0
 
@@ -88,7 +89,7 @@ class UnoUpdateProcessor(BaseUpdateProcessor):
         return self._chat_aliases.get(chat_id, chat_id)
 
     @asynccontextmanager
-    async def serialized(self, key: GameKey):
+    async def serialized(self, key: GameKey) -> AsyncGenerator[None]:
         """Run the block while holding the lock for ``key``.
 
         Used by :meth:`do_process_update` and by code that runs outside the
@@ -110,7 +111,7 @@ class UnoUpdateProcessor(BaseUpdateProcessor):
             if entry.users == 0 and self._locks.get(key) is entry:
                 del self._locks[key]
 
-    def _key_for_update(self, update) -> GameKey | None:
+    def _key_for_update(self, update: Any) -> GameKey | None:
         # update.effective_message covers Message, EditedMessage and the
         # CallbackQuery.message case in a single attribute lookup.
         msg = update.effective_message
