@@ -18,7 +18,6 @@
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 
-import logging
 from datetime import datetime
 
 import card as c
@@ -38,7 +37,6 @@ class Player(object):
         self.cards = list()
         self.game = game
         self.user = user
-        self.logger = logging.getLogger(__name__)
 
         # Check if this player is the first player in this game.
         if game.current_player:
@@ -56,6 +54,7 @@ class Player(object):
         self.anti_cheat = 0
         self.turn_started = datetime.now()
         self.waiting_time = WAITING_TIME
+        game.mark_activity()
 
     def draw_first_hand(self):
         try:
@@ -64,6 +63,7 @@ class Player(object):
         except DeckEmptyError:
             for card in self.cards:
                 self.game.deck.dismiss(card)
+            self.cards = list()
 
             raise
 
@@ -112,6 +112,7 @@ class Player(object):
 
     def draw(self):
         """Draws 1+ cards from the deck, depending on the draw counter"""
+        self.game.mark_activity()
         _amount = self.game.draw_counter or 1
 
         try:
@@ -127,29 +128,30 @@ class Player(object):
 
     def play(self, card):
         """Plays a card and removes it from hand"""
+        self.game.mark_activity()
+        if card.special == c.DRAW_FOUR:
+            # You may only play a +4 if you have no card of the current color
+            self.bluffing = self._holds_matching_color()
         self.cards.remove(card)
         self.game.play_card(card)
 
-    def playable_cards(self):
-        """Returns a list of the cards this player can play right now"""
-
-        playable = list()
+    def _holds_matching_color(self):
+        """Whether a playable card in the hand matches the current color.
+        After drawing, only the drawn card counts."""
         last = self.game.last_card
+        cards = self.cards[-1:] if self.drew else self.cards
+        return any(self._card_playable(card) and card.color == last.color
+                   for card in cards)
 
-        self.logger.debug("Last card was " + str(last))
+    def playable_cards(self):
+        """Returns a list of the cards this player can play right now.
+        Has no side effects, so it doubles as the legality check for a move."""
 
         cards = self.cards
         if self.drew:
             cards = self.cards[-1:]
 
-        # You may only play a +4 if you have no cards of the correct color
-        self.bluffing = False
-        for card in cards:
-            if self._card_playable(card):
-                self.logger.debug("Matching!")
-                playable.append(card)
-
-                self.bluffing = (self.bluffing or card.color == last.color)
+        playable = [card for card in cards if self._card_playable(card)]
 
         # You may not play a chooser or +4 as your last card
         if len(self.cards) == 1 and self.cards[0].special:
@@ -162,25 +164,19 @@ class Player(object):
 
         is_playable = True
         last = self.game.last_card
-        self.logger.debug("Checking card " + str(card))
 
         if (card.color != last.color and card.value != last.value and
                 not card.special):
-            self.logger.debug("Card's color or value doesn't match")
             is_playable = False
         elif last.value == c.DRAW_TWO and not \
                 card.value == c.DRAW_TWO and self.game.draw_counter:
-            self.logger.debug("Player has to draw and can't counter")
             is_playable = False
         elif last.special == c.DRAW_FOUR and self.game.draw_counter:
-            self.logger.debug("Player has to draw and can't counter")
             is_playable = False
         elif (last.special == c.CHOOSE or last.special == c.DRAW_FOUR) and \
                 (card.special == c.CHOOSE or card.special == c.DRAW_FOUR):
-            self.logger.debug("Can't play colorchooser on another one")
             is_playable = False
         elif not last.color:
-            self.logger.debug("Last card has no color")
             is_playable = False
 
         return is_playable

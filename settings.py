@@ -19,87 +19,100 @@
 
 
 from telegram import ReplyKeyboardMarkup, Update
-from telegram.ext import CommandHandler, Filters, MessageHandler, CallbackContext
+from telegram.ext import CommandHandler, filters, MessageHandler, ContextTypes
 
+from pony.orm import db_session
 from utils import send_async
+from uno_update_processor import topic_id
 from user_setting import UserSetting
-from shared_vars import dispatcher
+from shared_vars import application
 from locales import available_locales
-from internationalization import _, user_locale
+from internationalization import _, user_locale, user_locale_code
 
 
 @user_locale
-def show_settings(update: Update, context: CallbackContext):
+async def show_settings(update: Update, context: ContextTypes.DEFAULT_TYPE):
     chat = update.message.chat
 
     if update.message.chat.type != 'private':
-        send_async(context.bot, chat.id,
+        await send_async(context.bot, chat.id,
                    text=_("Please edit your settings in a private chat with "
-                          "the bot."))
+                          "the bot."),
+                   message_thread_id=topic_id(update.message))
         return
 
-    us = UserSetting.get(id=update.message.from_user.id)
+    with db_session:
+        us = UserSetting.get(id=update.message.from_user.id)
 
-    if not us:
-        us = UserSetting(id=update.message.from_user.id)
+        if not us:
+            us = UserSetting(id=update.message.from_user.id)
 
-    if not us.stats:
-        stats = '📊' + ' ' + _("Enable statistics")
-    else:
-        stats = '❌' + ' ' + _("Delete all statistics")
+        if not us.stats:
+            stats = '📊' + ' ' + _("Enable statistics")
+        else:
+            stats = '❌' + ' ' + _("Delete all statistics")
 
     kb = [[stats], ['🌍' + ' ' + _("Language")]]
-    send_async(context.bot, chat.id, text='🔧' + ' ' + _("Settings"),
+    await send_async(context.bot, chat.id, text='🔧' + ' ' + _("Settings"),
                reply_markup=ReplyKeyboardMarkup(keyboard=kb,
-                                                one_time_keyboard=True))
+                                                one_time_keyboard=True),
+                   message_thread_id=topic_id(update.message))
 
 
 @user_locale
-def kb_select(update: Update, context: CallbackContext):
+async def kb_select(update: Update, context: ContextTypes.DEFAULT_TYPE):
     chat = update.message.chat
     user = update.message.from_user
     option = context.match[1]
 
     if option == '📊':
-        us = UserSetting.get(id=user.id)
-        us.stats = True
-        send_async(context.bot, chat.id, text=_("Enabled statistics!"))
+        with db_session:
+            us = UserSetting.get(id=user.id) or UserSetting(id=user.id)
+            us.stats = True
+        await send_async(context.bot, chat.id, text=_("Enabled statistics!"),
+                   message_thread_id=topic_id(update.message))
 
     elif option == '🌍':
         kb = [[locale + ' - ' + descr]
               for locale, descr
               in sorted(available_locales.items())]
-        send_async(context.bot, chat.id, text=_("Select locale"),
+        await send_async(context.bot, chat.id, text=_("Select locale"),
                    reply_markup=ReplyKeyboardMarkup(keyboard=kb,
-                                                    one_time_keyboard=True))
+                                                    one_time_keyboard=True),
+                   message_thread_id=topic_id(update.message))
 
     elif option == '❌':
-        us = UserSetting.get(id=user.id)
-        us.stats = False
-        us.first_places = 0
-        us.games_played = 0
-        us.cards_played = 0
-        send_async(context.bot, chat.id, text=_("Deleted and disabled statistics!"))
+        with db_session:
+            us = UserSetting.get(id=user.id) or UserSetting(id=user.id)
+            us.stats = False
+            us.first_places = 0
+            us.games_played = 0
+            us.cards_played = 0
+        await send_async(context.bot, chat.id, text=_("Deleted and disabled statistics!"),
+                   message_thread_id=topic_id(update.message))
 
 
 @user_locale
-def locale_select(update: Update, context: CallbackContext):
+async def locale_select(update: Update, context: ContextTypes.DEFAULT_TYPE):
     chat = update.message.chat
     user = update.message.from_user
     option = context.match[1]
 
     if option in available_locales:
-        us = UserSetting.get(id=user.id)
-        us.lang = option
+        with db_session:
+            us = UserSetting.get(id=user.id) or UserSetting(id=user.id)
+            us.lang = option
+        user_locale_code.cache_clear()
         _.push(option)
-        send_async(context.bot, chat.id, text=_("Set locale!"))
+        await send_async(context.bot, chat.id, text=_("Set locale!"),
+                   message_thread_id=topic_id(update.message))
         _.pop()
 
 def register():
-    dispatcher.add_handler(CommandHandler('settings', show_settings))
-    dispatcher.add_handler(MessageHandler(Filters.regex('^([' + '📊' +
-                                                        '🌍' +
-                                                        '❌' + ']) .+$'),
-                                        kb_select))
-    dispatcher.add_handler(MessageHandler(Filters.regex(r'^(\w\w_\w\w) - .*'),
-                                        locale_select))
+    new_msg = filters.UpdateType.MESSAGE
+    application.add_handler(CommandHandler('settings', show_settings, new_msg))
+    application.add_handler(MessageHandler(
+        new_msg & filters.Regex('^([' + '📊' + '🌍' + '❌' + ']) .+$'),
+        kb_select))
+    application.add_handler(MessageHandler(
+        new_msg & filters.Regex(r'^(\w\w_\w\w) - .*'), locale_select))

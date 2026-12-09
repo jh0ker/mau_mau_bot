@@ -4,22 +4,29 @@
 
 Telegram Bot that allows you to play the popular card game UNO via inline queries. The bot currently runs as [@unobot](http://telegram.me/unobot).
 
-To run the bot yourself, you will need: 
-- Python (tested with 3.4+)
-- The [python-telegram-bot](https://github.com/python-telegram-bot/python-telegram-bot) module
-- [Pony ORM](https://ponyorm.com/)
+To run the bot yourself, you will need:
+- Python 3.11 or newer
+- [uv](https://docs.astral.sh/uv/), which installs the dependencies ([python-telegram-bot](https://github.com/python-telegram-bot/python-telegram-bot) and [Pony ORM](https://ponyorm.com/))
 
 ## Setup
 - Get a bot token from [@BotFather](http://telegram.me/BotFather) and change configurations in `config.json`.
 - Convert all language files from `.po` files to `.mo` by executing the bash script `compile.sh` located in the `locales` folder.
   Another option is: `find . -maxdepth 2 -type d -name 'LC_MESSAGES' -exec bash -c 'msgfmt {}/unobot.po -o {}/unobot.mo' \;`.
 - Use `/setinline` and `/setinlinefeedback` with BotFather for your bot.
-- Use `/setcommands` and submit the list of commands in commandlist.txt
-- Install requirements (using a `virtualenv` is recommended): `pip install -r requirements.txt`
+- The bot registers its command list with Telegram on every start, so `/setcommands` is not needed. `commandlist.txt` holds the same list for reference.
+- Install the dependencies: `uv sync`
 
 You can change some gameplay parameters like turn times, minimum amount of players and default gamemode in `config.json`.
-Current gamemodes available: classic, fast and wild. Check the details with the `/modes` command.
+Current gamemodes available: classic, fast, wild and text. Check the details with the `/modes` command.
 
-Then run the bot with `python3 bot.py`.
+A chat (or forum topic) holds one game at a time. `/new` over a lobby that has not started replaces it. `/new` over a running game is refused, unless nobody has made a move for `stale_game_timeout` seconds (default 600, 0 disables this) or the caller is the game's creator or a chat admin.
+
+The bot logs to the console. `log_level` (default `INFO`) sets the detail: `INFO` logs game events such as games created, started and ended, players joining and leaving, and failed Telegram requests. `DEBUG` adds every card played and every turn timer. To also write the log to a file, set `log_file` to a path, for example `/app/data/bot.log` in Docker. The bot rotates that file at 10 MB and keeps five old files. Both options can also be set through the `LOG_LEVEL` and `LOG_FILE` environment variables.
+
+For testing, `debug_commands` (or the `DEBUG_COMMANDS` environment variable) adds two commands for players in a running game. `/debug_draw 5` draws five cards, and `/debug_draw max` moves every card but one from the deck to your hand. `/debug_hand r_7 b_skip draw_four` replaces your hand with the named cards (colours `r`, `b`, `g`, `y`; values `0` to `9`, `draw`, `reverse`, `skip`; or `colorchooser` and `draw_four`). Anyone in a game can use them, so leave the option off on a public bot.
+
+Then run the bot with `uv run bot.py`.
+
+To run the tests: `uv run pytest`.
 
 Code documentation is minimal but there.

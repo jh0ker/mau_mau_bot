@@ -20,6 +20,20 @@
 # Modify this file if you want a different startup sequence, for example using
 # a Webhook
 
+from telegram import Update
 
-def start_bot(updater):
-    updater.start_polling()
+from config import DROP_PENDING_UPDATES
+
+# The update types the handlers use. Telegram stores this list, so every
+# other type stops arriving and is not parsed for nothing.
+ALLOWED_UPDATES = [
+    Update.MESSAGE,
+    Update.INLINE_QUERY,
+    Update.CHOSEN_INLINE_RESULT,
+    Update.CALLBACK_QUERY,
+]
+
+
+def start_bot(application):
+    application.run_polling(drop_pending_updates=DROP_PENDING_UPDATES,
+                            allowed_updates=ALLOWED_UPDATES)

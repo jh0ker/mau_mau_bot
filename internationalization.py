@@ -19,51 +19,68 @@
 
 
 import gettext
-from functools import wraps
+from contextlib import contextmanager
+from contextvars import ContextVar
+from functools import lru_cache, wraps
 
 from locales import available_locales
 from pony.orm import db_session
 from user_setting import UserSetting
+from result_id import PSEUDO_GAME_ID, decode_result_id
 from shared_vars import gm
+from uno_update_processor import topic_id
 
 GETTEXT_DOMAIN = 'unobot'
 GETTEXT_DIR = 'locales'
+
+_locale_stack: ContextVar[list] = ContextVar('locale_stack', default=[])
 
 
 class _Underscore(object):
     """Class to emulate flufl.i18n behaviour, but with plural support"""
     def __init__(self):
-        self.translators = {
-            locale: gettext.GNUTranslations(
-                open(gettext.find(
-                    GETTEXT_DOMAIN, GETTEXT_DIR, languages=[locale]
-                ), 'rb')
-            )
-            for locale
-            in available_locales.keys()
-            if locale != 'en_US'  # No translation file for en_US
-        }
-        self.locale_stack = list()
+        # A locale without a compiled .mo file (e.g. a checkout where
+        # locales/compile.sh has not run) falls back to the untranslated text.
+        self.translators = {}
+        for locale in available_locales.keys():
+            if locale == 'en_US':  # No translation file for en_US
+                continue
+            path = gettext.find(GETTEXT_DOMAIN, GETTEXT_DIR, languages=[locale])
+            if path is None:
+                continue
+            with open(path, 'rb') as mo_file:
+                self.translators[locale] = gettext.GNUTranslations(mo_file)
 
     def push(self, locale):
-        self.locale_stack.append(locale)
+        stack = _locale_stack.get([])
+        _locale_stack.set(stack + [locale])
 
     def pop(self):
-        if self.locale_stack:
-            return self.locale_stack.pop()
-        else:
-            return None
+        stack = _locale_stack.get([])
+        if stack:
+            locale = stack[-1]
+            _locale_stack.set(stack[:-1])
+            return locale
+        return None
 
     @property
     def code(self):
-        if self.locale_stack:
-            return self.locale_stack[-1]
-        else:
-            return None
+        stack = _locale_stack.get([])
+        if stack:
+            return stack[-1]
+        return None
+
+    @property
+    def locale_stack(self):
+        return _locale_stack.get([])
 
     def __call__(self, singular, plural=None, n=1, locale=None):
         if not locale:
-            locale = self.locale_stack[-1]
+            stack = _locale_stack.get([])
+            if stack:
+                locale = stack[-1]
+            else:
+                locale = 'en_US'
 
         if locale not in self.translators.keys():
             if n == 1:
@@ -82,79 +99,125 @@ _ = _Underscore()
 
 
 def __(singular, plural=None, n=1, multi=False):
-    """Translates text into all locales on the stack"""
+    """Translates text into all locales on the stack, or English only when
+    ``multi`` is off or nothing is on the stack."""
+    stack = _locale_stack.get([])
+
+    if not multi or not stack:
+        return _(singular, plural, n, 'en_US')
+
     translations = list()
+    for locale in stack:
+        translation = _(singular, plural, n, locale)
 
-    if not multi and len(set(_.locale_stack)) >= 1:
-        translations.append(_(singular, plural, n, 'en_US'))
-
-    else:
-        for locale in _.locale_stack:
-            translation = _(singular, plural, n, locale)
-
-            if translation not in translations:
-                translations.append(translation)
+        if translation not in translations:
+            translations.append(translation)
 
     return '\n'.join(translations)
 
 
+@contextmanager
+def locale_stack(locales):
+    """Replace the current task's locale stack for the duration of the block,
+    restoring the previous stack on exit (even when the block raises).
+
+    Used by both :func:`game_locales` (decorator wrapping a request handler)
+    and :func:`actions.skip_job` (job-queue callback that re-enters with the
+    update's locale snapshot)."""
+    saved = _locale_stack.get([])
+    _locale_stack.set(list(locales))
+    try:
+        yield
+    finally:
+        _locale_stack.set(saved)
+
+
+def set_locale_stack(locales):
+    """Set the locale stack directly. Kept as a thin shim around the context
+    manager for callers that don't have a natural ``with``-scope."""
+    _locale_stack.set(list(locales))
+
+
+@lru_cache(maxsize=10_000)
+def user_locale_code(user_id):
+    """The locale a user picked in /settings, or ``en_US``. A settings row
+    created for statistics has an empty ``lang``. Cached because every
+    update reads it for each player; call ``cache_clear()`` after writing
+    ``lang``."""
+    with db_session:
+        us = UserSetting.get(id=user_id)
+    if us and us.lang and us.lang != 'en':
+        return us.lang
+    return 'en_US'
+
+
 def user_locale(func):
     @wraps(func)
-    @db_session
-    def wrapped(update, context, *pargs, **kwargs):
+    async def wrapped(update, context, *pargs, **kwargs):
         user = _user_chat_from_update(update)[0]
-
-        with db_session:
-            us = UserSetting.get(id=user.id)
-
-        if us and us.lang != 'en':
-            _.push(us.lang)
-        else:
-            _.push('en_US')
-
-        result = func(update, context, *pargs, **kwargs)
-        _.pop()
-        return result
+        new_stack = _locale_stack.get([]) + [user_locale_code(user.id)]
+        with locale_stack(new_stack):
+            return await func(update, context, *pargs, **kwargs)
     return wrapped
+
+
+def game_locale_stack(game):
+    """The locales of a game's players, deduplicated, in seating order."""
+    locales = []
+    for game_player in game.players:
+        loc = user_locale_code(game_player.user.id)
+        if loc not in locales:
+            locales.append(loc)
+    return locales
 
 
 def game_locales(func):
     @wraps(func)
-    @db_session
-    def wrapped(update, context, *pargs, **kwargs):
-        user, chat = _user_chat_from_update(update)
-        player = gm.player_for_user_in_chat(user, chat)
-        locales = list()
+    async def wrapped(update, context, *pargs, **kwargs):
+        user, chat, thread_id = _user_chat_from_update(update)
+        player = gm.player_for_user_in_chat(user, chat, thread_id=thread_id) \
+            if chat is not None else None
 
+        new_stack = list(_locale_stack.get([]))
         if player:
-            for player in player.game.players:
-                us = UserSetting.get(id=player.user.id)
+            for loc in game_locale_stack(player.game):
+                if loc not in new_stack:
+                    new_stack.append(loc)
 
-                if us and us.lang != 'en':
-                    loc = us.lang
-                else:
-                    loc = 'en_US'
-
-                if loc in locales:
-                    continue
-
-                _.push(loc)
-                locales.append(loc)
-
-        result = func(update, context, *pargs, **kwargs)
-
-        while _.code:
-            _.pop()
-
-        return result
+        with locale_stack(new_stack):
+            return await func(update, context, *pargs, **kwargs)
     return wrapped
 
 
 def _user_chat_from_update(update):
     user = update.effective_user
     chat = update.effective_chat
+    thread_id = topic_id(update.effective_message)
 
-    if chat is None and user is not None and user.id in gm.userid_current:
-        chat = gm.userid_current.get(user.id).game.chat
+    if chat is None and user is not None:
+        # Inline updates carry no chat; borrow it from the game they concern.
+        game = _game_for_inline_update(update, user)
+        if game is not None:
+            chat = game.chat
+            thread_id = game.thread_id
 
-    return user, chat
+    return user, chat, thread_id
+
+
+def _game_for_inline_update(update, user):
+    """A chosen result names its game in the result id and an inline query
+    may name it in the query. Otherwise the update refers to the game the
+    user selected."""
+    chosen = update.chosen_inline_result
+    if chosen is not None:
+        decoded = decode_result_id(chosen.result_id)
+        if decoded is not None and decoded.game_id != PSEUDO_GAME_ID:
+            game = gm.game_by_id(decoded.game_id)
+            if game is not None:
+                return game
+
+    if update.inline_query is not None:
+        player = gm.player_for_query(user.id, update.inline_query.query)
+    else:
+        player = gm.userid_current.get(user.id)
+    return player.game if player is not None else None

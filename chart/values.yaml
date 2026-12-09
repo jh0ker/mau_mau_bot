@@ -12,12 +12,17 @@ config:
     - 0
   open_lobby: true
   enable_translations: false
+  drop_pending_updates: false
+  sqlite_wal: true
   workers: 32
   default_gamemode: fast
   waiting_time: 120
   time_removal_after_skip: 20
   min_fast_turn_time: 15
   min_players: 2
+  stats_interval: 600
+  idle_game_timeout: 129600
+  log_level: INFO
 
 defaultPodOptions:
   securityContext:

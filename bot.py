@@ -17,46 +17,97 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
+import html
 import logging
+import os
 from datetime import datetime
+from logging.handlers import RotatingFileHandler
 
-from telegram import ParseMode, InlineKeyboardMarkup, \
-    InlineKeyboardButton, Update
+from pony.orm import db_session
+from telegram import BotCommand, Chat, InlineKeyboardMarkup, \
+    InlineKeyboardButton, InlineQueryResultsButton, Update
+from telegram.constants import InlineQueryLimit, ParseMode
 from telegram.ext import InlineQueryHandler, ChosenInlineResultHandler, \
-    CommandHandler, MessageHandler, Filters, CallbackQueryHandler, CallbackContext
-from telegram.ext.dispatcher import run_async
+    CommandHandler, MessageHandler, filters, CallbackQueryHandler, ContextTypes
 
 import card as c
+import debug_commands
+import load_stats
 import settings
 import simple_commands
-from actions import do_skip, do_play_card, do_draw, do_call_bluff, start_player_countdown
-from config import WAITING_TIME, DEFAULT_GAMEMODE, MIN_PLAYERS
-from errors import (NoGameInChatError, LobbyClosedError, AlreadyJoinedError,
-                    NotEnoughPlayersError, DeckEmptyError)
-from internationalization import _, __, user_locale, game_locales
+from actions import (IDLE_SWEEP_INTERVAL, do_call_bluff, do_draw,
+                     do_play_card, do_skip, end_game, end_idle_games,
+                     is_action_allowed, start_player_countdown)
+from config import (DEBUG_COMMANDS, DEFAULT_GAMEMODE, IDLE_GAME_TIMEOUT,
+                    LOG_FILE, LOG_LEVEL, MIN_PLAYERS, STALE_GAME_TIMEOUT,
+                    STATS_INTERVAL, WAITING_TIME)
+from errors import (AlreadyJoinedError, DeckEmptyError, GameAlreadyRunningError,
+                    LobbyClosedError, NoGameInChatError, NotEnoughPlayersError)
+from internationalization import (_, __, game_locale_stack, game_locales,
+                                  locale_stack, user_locale)
+from result_id import PSEUDO_GAME_ID, decode_result_id, encode_results_list
 from results import (add_call_bluff, add_choose_color, add_draw, add_gameinfo,
                      add_no_game, add_not_started, add_other_cards, add_pass,
                      add_card, add_mode_classic, add_mode_fast, add_mode_wild, add_mode_text)
-from shared_vars import gm, updater, dispatcher
+from shared_vars import gm, application, update_processor
 from simple_commands import help_handler
 from start_bot import start_bot
+from topic import Topic
+from uno_update_processor import topic_id
 from utils import display_name
-from utils import send_async, answer_async, error, TIMEOUT, user_is_creator_or_admin, user_is_creator, game_is_running
+from utils import (answer_async, drain_background_tasks, error,
+                   fire_and_forget, game_is_running, log_name, safe_call,
+                   send_async, user_is_creator, user_is_creator_or_admin)
 
 
-logging.basicConfig(
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-    level=logging.INFO
-)
 logger = logging.getLogger(__name__)
-logging.getLogger('apscheduler').setLevel(logging.WARNING)
+
+
+GAME_MODES = ('classic', 'fast', 'wild', 'text')
+
+
+def get_thread_id(update):
+    """The forum topic the update's message was sent in, or None."""
+    return topic_id(update.effective_message)
+
+
+def topic_name(message):
+    """The name of the forum topic a message was sent in, or None.
+
+    A renamed topic's name is in the database. Otherwise it comes from the
+    topic's creation message, which messages in a topic that reply to nothing
+    else carry as ``reply_to_message``.
+    """
+    thread_id = topic_id(message)
+    if thread_id is None:
+        return None
+    with db_session:
+        topic = Topic.get(chat_id=message.chat.id, thread_id=thread_id)
+        if topic is not None:
+            return topic.name
+    created = getattr(message.reply_to_message, 'forum_topic_created', None)
+    return created.name if created is not None else None
+
+
+async def announce(bot, game, messages):
+    """Send messages to the game's chat and topic, in order."""
+    for text in messages:
+        await send_async(bot, game.chat.id, text=text,
+                         message_thread_id=game.thread_id)
+
+
+def _game_in_chat(chat_id, thread_id):
+    """The active game in this ``(chat, thread)`` or ``None``. A user typing
+    in General can only act on the General game, never on a topic's game."""
+    return gm.game_for_chat_topic(chat_id, thread_id)
+
 
 @user_locale
-def notify_me(update: Update, context: CallbackContext):
+async def notify_me(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Handler for /notify_me command, pm people for next game"""
     chat_id = update.message.chat_id
     if update.message.chat.type == 'private':
-        send_async(bot,
+        await send_async(context.bot,
                    chat_id,
                    text=_("Send this command in a group to be notified "
                           "when a new game is started there."))
@@ -67,307 +118,491 @@ def notify_me(update: Update, context: CallbackContext):
             gm.remind_dict[chat_id] = {update.message.from_user.id}
 
 
+async def can_replace_game(game, user, bot, chat):
+    """Whether ``user`` may start a new game over ``game``.
+
+    Anyone may replace a lobby that has not started, or a game nobody has
+    moved in for STALE_GAME_TIMEOUT seconds. The creator and chat admins
+    may replace a game at any time.
+    """
+    if not game.started:
+        return True
+    if STALE_GAME_TIMEOUT and game.idle_seconds() >= STALE_GAME_TIMEOUT:
+        return True
+    return await user_is_creator_or_admin(user, game, bot, chat)
+
+
 @user_locale
-def new_game(update: Update, context: CallbackContext):
+async def new_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Handler for the /new command"""
-    chat_id = update.message.chat_id
+    chat = update.message.chat
+    user = update.message.from_user
+    thread_id = get_thread_id(update)
 
-    if update.message.chat.type == 'private':
-        help_handler(update, context)
+    if chat.type == 'private':
+        await help_handler(update, context)
+        return
 
-    else:
+    existing = gm.game_for_chat_topic(chat.id, thread_id)
+    if existing is not None and existing.players:
+        if not await can_replace_game(existing, user, context.bot, chat):
+            await send_async(context.bot, chat.id,
+                       text=_("There is already a game in this chat. "
+                              "End it with /kill before starting a new one."),
+                       message_thread_id=thread_id)
+            return
+        end_game(existing, f"replaced by /new from {log_name(user)}")
+        await send_async(context.bot, chat.id,
+                   text=__("Game ended!", multi=existing.translate),
+                   message_thread_id=thread_id)
 
-        if update.message.chat_id in gm.remind_dict:
-            for user in gm.remind_dict[update.message.chat_id]:
-                send_async(context.bot,
-                           user,
-                           text=_("A new game has been started in {title}").format(
-                                title=update.message.chat.title))
+    try:
+        game = gm.new_game(chat, thread_id=thread_id)
+    except GameAlreadyRunningError:
+        await send_async(context.bot, chat.id,
+                   text=_("There is already a game in this chat. "
+                          "End it with /kill before starting a new one."),
+                   message_thread_id=thread_id)
+        return
+    game.topic_name = topic_name(update.message)
+    game.starter = user
+    game.owner.append(user.id)
+    game.mode = DEFAULT_GAMEMODE
+    logger.info("%s: created by %s", game, log_name(user))
 
-            del gm.remind_dict[update.message.chat_id]
+    # Subscribers are told once the game exists. The DMs go out in the
+    # background so this handler does not hold the chat's lock for them.
+    reminder = _("A new game has been started in {title}").format(
+        title=game_title(game))
+    for user_id in gm.remind_dict.pop(chat.id, ()):
+        fire_and_forget(send_async(context.bot, user_id, text=reminder))
 
-        game = gm.new_game(update.message.chat)
-        game.starter = update.message.from_user
-        game.owner.append(update.message.from_user.id)
-        game.mode = DEFAULT_GAMEMODE
-        send_async(context.bot, chat_id,
-                   text=_("Created a new game! Join the game with /join "
-                          "and start the game with /start"))
+    await send_async(context.bot, chat.id,
+               text=_("Created a new game! Join the game with /join "
+                      "and start the game with /start"),
+               message_thread_id=thread_id)
 
 
 @user_locale
-def kill_game(update: Update, context: CallbackContext):
+async def kill_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Handler for the /kill command"""
     chat = update.message.chat
     user = update.message.from_user
-    games = gm.chatid_games.get(chat.id)
+    thread_id = get_thread_id(update)
+    game = _game_in_chat(chat.id, thread_id)
 
     if update.message.chat.type == 'private':
-        help_handler(update, context)
+        await help_handler(update, context)
         return
 
-    if not games:
-            send_async(context.bot, chat.id,
-                       text=_("There is no running game in this chat."))
-            return
+    if game is None:
+        await send_async(context.bot, chat.id,
+                   text=_("There is no running game in this chat."),
+                   message_thread_id=thread_id)
+        return
 
-    game = games[-1]
-
-    if user_is_creator_or_admin(user, game, context.bot, chat):
-
-        try:
-            gm.end_game(chat, user)
-            send_async(context.bot, chat.id, text=__("Game ended!", multi=game.translate))
-
-        except NoGameInChatError:
-            send_async(context.bot, chat.id,
-                       text=_("The game is not started yet. "
-                              "Join the game with /join and start the game with /start"),
-                       reply_to_message_id=update.message.message_id)
+    if await user_is_creator_or_admin(user, game, context.bot, chat):
+        end_game(game, f"killed by {log_name(user)}")
+        await send_async(context.bot, chat.id, text=__("Game ended!", multi=game.translate),
+                   message_thread_id=game.thread_id)
 
     else:
-        send_async(context.bot, chat.id,
+        await send_async(context.bot, chat.id,
                   text=_("Only the game creator ({name}) and admin can do that.")
                   .format(name=game.starter.first_name),
-                  reply_to_message_id=update.message.message_id)
+                  reply_to_message_id=update.message.message_id,
+                  message_thread_id=game.thread_id)
 
 @user_locale
-def join_game(update: Update, context: CallbackContext):
+async def join_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Handler for the /join command"""
     chat = update.message.chat
+    thread_id = get_thread_id(update)
 
     if update.message.chat.type == 'private':
-        help_handler(update, context)
+        await help_handler(update, context)
         return
 
     try:
-        gm.join_game(update.message.from_user, chat)
+        gm.join_game(update.message.from_user, chat, thread_id=thread_id)
 
     except LobbyClosedError:
-            send_async(context.bot, chat.id, text=_("The lobby is closed"))
+        game = _game_in_chat(chat.id, thread_id)
+        await send_async(context.bot, chat.id, text=_("The lobby is closed"),
+                   message_thread_id=game.thread_id if game else thread_id)
+        return
 
     except NoGameInChatError:
-        send_async(context.bot, chat.id,
+        await send_async(context.bot, chat.id,
                    text=_("No game is running at the moment. "
                           "Create a new game with /new"),
-                   reply_to_message_id=update.message.message_id)
+                   reply_to_message_id=update.message.message_id,
+                   message_thread_id=thread_id)
+        return
 
     except AlreadyJoinedError:
-        send_async(context.bot, chat.id,
+        game = _game_in_chat(chat.id, thread_id)
+        await send_async(context.bot, chat.id,
                    text=_("You already joined the game. Start the game "
                           "with /start"),
-                   reply_to_message_id=update.message.message_id)
+                   reply_to_message_id=update.message.message_id,
+                   message_thread_id=game.thread_id if game else thread_id)
+        return
 
     except DeckEmptyError:
-        send_async(context.bot, chat.id,
+        game = _game_in_chat(chat.id, thread_id)
+        await send_async(context.bot, chat.id,
                    text=_("There are not enough cards left in the deck for "
                           "new players to join."),
-                   reply_to_message_id=update.message.message_id)
+                   reply_to_message_id=update.message.message_id,
+                   message_thread_id=game.thread_id if game else thread_id)
+        return
 
-    else:
-        send_async(context.bot, chat.id,
-                   text=_("Joined the game"),
-                   reply_to_message_id=update.message.message_id)
+    # Success — confirm in the topic of the game the player just joined
+    player = gm.player_for_user_in_chat(update.message.from_user, chat,
+                                         thread_id=thread_id)
+    game_thread = player.game.thread_id if player else thread_id
+    if player:
+        logger.info("%s: %s joined", player.game, log_name(player.user))
+    await send_async(context.bot, chat.id,
+               text=_("Joined the game"),
+               reply_to_message_id=update.message.message_id,
+               message_thread_id=game_thread)
 
 
 @user_locale
-def leave_game(update: Update, context: CallbackContext):
+async def leave_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Handler for the /leave command"""
     chat = update.message.chat
     user = update.message.from_user
+    thread_id = get_thread_id(update)
 
-    player = gm.player_for_user_in_chat(user, chat)
+    player = gm.player_for_user_in_chat(user, chat, thread_id=thread_id)
 
     if player is None:
-        send_async(context.bot, chat.id, text=_("You are not playing in a game in "
+        await send_async(context.bot, chat.id, text=_("You are not playing in a game in "
                                         "this group."),
-                   reply_to_message_id=update.message.message_id)
+                   reply_to_message_id=update.message.message_id,
+                   message_thread_id=thread_id)
         return
 
     game = player.game
-    user = update.message.from_user
+    was_current = player is game.current_player
 
     try:
-        gm.leave_game(user, chat)
+        gm.leave_game(user, chat, thread_id=thread_id)
 
     except NoGameInChatError:
-        send_async(context.bot, chat.id, text=_("You are not playing in a game in "
+        await send_async(context.bot, chat.id, text=_("You are not playing in a game in "
                                         "this group."),
-                   reply_to_message_id=update.message.message_id)
+                   reply_to_message_id=update.message.message_id,
+                   message_thread_id=game.thread_id)
+        return
 
     except NotEnoughPlayersError:
-        gm.end_game(chat, user)
-        send_async(context.bot, chat.id, text=__("Game ended!", multi=game.translate))
-
-    else:
-        if game.started:
-            send_async(context.bot, chat.id,
-                       text=__("Okay. Next Player: {name}",
-                               multi=game.translate).format(
-                           name=display_name(game.current_player.user)),
-                       reply_to_message_id=update.message.message_id)
-        else:
-            send_async(context.bot, chat.id,
-                       text=__("{name} left the game before it started.",
-                               multi=game.translate).format(
-                           name=display_name(user)),
-                       reply_to_message_id=update.message.message_id)
-
-
-@user_locale
-def kick_player(update: Update, context: CallbackContext):
-    """Handler for the /kick command"""
-
-    if update.message.chat.type == 'private':
-        help_handler(update, context)
+        end_game(game, f"{log_name(user)} left")
+        await send_async(context.bot, chat.id, text=__("Game ended!", multi=game.translate),
+                   message_thread_id=game.thread_id)
         return
 
-    chat = update.message.chat
-    user = update.message.from_user
+    logger.info("%s: %s left", game, log_name(user))
 
-    try:
-        game = gm.chatid_games[chat.id][-1]
+    if game.started and was_current:
+        start_player_countdown(game, context.job_queue)
 
-    except (KeyError, IndexError):
-            send_async(context.bot, chat.id,
-                   text=_("No game is running at the moment. "
-                          "Create a new game with /new"),
-                   reply_to_message_id=update.message.message_id)
-            return
-
-    if not game.started:
-        send_async(context.bot, chat.id,
-                   text=_("The game is not started yet. "
-                          "Join the game with /join and start the game with /start"),
-                   reply_to_message_id=update.message.message_id)
-        return
-
-    if user_is_creator_or_admin(user, game, context.bot, chat):
-
-        if update.message.reply_to_message:
-            kicked = update.message.reply_to_message.from_user
-
-            try:
-                gm.leave_game(kicked, chat)
-
-            except NoGameInChatError:
-                send_async(context.bot, chat.id, text=_("Player {name} is not found in the current game.".format(name=display_name(kicked))),
-                                reply_to_message_id=update.message.message_id)
-                return
-
-            except NotEnoughPlayersError:
-                gm.end_game(chat, user)
-                send_async(context.bot, chat.id,
-                                text=_("{0} was kicked by {1}".format(display_name(kicked), display_name(user))))
-                send_async(context.bot, chat.id, text=__("Game ended!", multi=game.translate))
-                return
-
-            send_async(context.bot, chat.id,
-                            text=_("{0} was kicked by {1}".format(display_name(kicked), display_name(user))))
-
-        else:
-            send_async(context.bot, chat.id,
-                text=_("Please reply to the person you want to kick and type /kick again."),
-                reply_to_message_id=update.message.message_id)
-            return
-
-        send_async(context.bot, chat.id,
+    if game.started:
+        await send_async(context.bot, chat.id,
                    text=__("Okay. Next Player: {name}",
                            multi=game.translate).format(
                        name=display_name(game.current_player.user)),
-                   reply_to_message_id=update.message.message_id)
-
+                   reply_to_message_id=update.message.message_id,
+                   message_thread_id=game.thread_id)
     else:
-        send_async(context.bot, chat.id,
-                  text=_("Only the game creator ({name}) and admin can do that.")
-                  .format(name=game.starter.first_name),
-                  reply_to_message_id=update.message.message_id)
+        await send_async(context.bot, chat.id,
+                   text=__("{name} left the game before it started.",
+                           multi=game.translate).format(
+                       name=display_name(user)),
+                   reply_to_message_id=update.message.message_id,
+                   message_thread_id=game.thread_id)
 
 
-def select_game(update: Update, context: CallbackContext):
-    """Handler for callback queries to select the current game"""
+@user_locale
+async def kick_player(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handler for the /kick command"""
 
-    chat_id = int(update.callback_query.data)
-    user_id = update.callback_query.from_user.id
-    players = gm.userid_players[user_id]
-    for player in players:
-        if player.game.chat.id == chat_id:
-            gm.userid_current[user_id] = player
-            break
-    else:
-        send_async(bot,
-                   update.callback_query.message.chat_id,
-                   text=_("Game not found."))
+    if update.message.chat.type == 'private':
+        await help_handler(update, context)
         return
 
-    def selected():
-        back = [[InlineKeyboardButton(text=_("Back to last group"),
-                                      switch_inline_query='')]]
-        context.bot.answerCallbackQuery(update.callback_query.id,
-                                text=_("Please switch to the group you selected!"),
-                                show_alert=False,
-                                timeout=TIMEOUT)
-
-        context.bot.editMessageText(chat_id=update.callback_query.message.chat_id,
-                            message_id=update.callback_query.message.message_id,
-                            text=_("Selected group: {group}\n"
-                                   "<b>Make sure that you switch to the correct "
-                                   "group!</b>").format(
-                                group=gm.userid_current[user_id].game.chat.title),
-                            reply_markup=InlineKeyboardMarkup(back),
-                            parse_mode=ParseMode.HTML,
-                            timeout=TIMEOUT)
-
-    dispatcher.run_async(selected)
-
-
-@game_locales
-def status_update(update: Update, context: CallbackContext):
-    """Remove player from game if user leaves the group"""
     chat = update.message.chat
+    user = update.message.from_user
+    thread_id = get_thread_id(update)
+    game = _game_in_chat(chat.id, thread_id)
 
-    if update.message.left_chat_member:
-        user = update.message.left_chat_member
+    if game is None:
+        await send_async(context.bot, chat.id,
+               text=_("No game is running at the moment. "
+                      "Create a new game with /new"),
+               reply_to_message_id=update.message.message_id,
+               message_thread_id=thread_id)
+        return
 
-        try:
-            gm.leave_game(user, chat)
-            game = gm.player_for_user_in_chat(user, chat).game
+    if not game.started:
+        await send_async(context.bot, chat.id,
+                   text=_("The game is not started yet. "
+                          "Join the game with /join and start the game with /start"),
+                   reply_to_message_id=update.message.message_id,
+                   message_thread_id=game.thread_id)
+        return
 
-        except NoGameInChatError:
-            pass
-        except NotEnoughPlayersError:
-            gm.end_game(chat, user)
-            send_async(context.bot, chat.id, text=__("Game ended!",
-                                             multi=game.translate))
+    if await user_is_creator_or_admin(user, game, context.bot, chat):
+
+        reply = update.message.reply_to_message
+        # In a forum topic every plain message carries the topic's creation
+        # message as reply_to_message; that is not a reply to a player.
+        if reply is not None and reply.forum_topic_created is None:
+            kicked = reply.from_user
+            kicked_player = gm.player_for_user_in_chat(kicked, chat,
+                                                       thread_id=thread_id)
+            was_current = kicked_player is game.current_player
+
+            try:
+                gm.leave_game(kicked, chat, thread_id=thread_id)
+
+            except NoGameInChatError:
+                await send_async(context.bot, chat.id, text=_("Player {name} is not found in the current game.".format(name=display_name(kicked))),
+                                reply_to_message_id=update.message.message_id,
+                                message_thread_id=game.thread_id)
+                return
+
+            except NotEnoughPlayersError:
+                end_game(game, f"{log_name(kicked)} was kicked by "
+                               f"{log_name(user)}")
+                await send_async(context.bot, chat.id,
+                                text=_("{0} was kicked by {1}".format(display_name(kicked), display_name(user))),
+                                message_thread_id=game.thread_id)
+                await send_async(context.bot, chat.id, text=__("Game ended!", multi=game.translate),
+                                message_thread_id=game.thread_id)
+                return
+
+            logger.info("%s: %s was kicked by %s", game, log_name(kicked),
+                        log_name(user))
+            if was_current:
+                start_player_countdown(game, context.job_queue)
+
+            await send_async(context.bot, chat.id,
+                            text=_("{0} was kicked by {1}".format(display_name(kicked), display_name(user))),
+                            message_thread_id=game.thread_id)
+
         else:
-            send_async(context.bot, chat.id, text=__("Removing {name} from the game",
-                                             multi=game.translate)
-                       .format(name=display_name(user)))
+            await send_async(context.bot, chat.id,
+                text=_("Please reply to the person you want to kick and type /kick again."),
+                reply_to_message_id=update.message.message_id,
+                message_thread_id=game.thread_id)
+            return
+
+        await send_async(context.bot, chat.id,
+                   text=__("Okay. Next Player: {name}",
+                           multi=game.translate).format(
+                       name=display_name(game.current_player.user)),
+                   reply_to_message_id=update.message.message_id,
+                   message_thread_id=game.thread_id)
+
+    else:
+        await send_async(context.bot, chat.id,
+                  text=_("Only the game creator ({name}) and admin can do that.")
+                  .format(name=game.starter.first_name),
+                  reply_to_message_id=update.message.message_id,
+                  message_thread_id=game.thread_id)
+
+
+def game_title(game):
+    """Chat title of a game, with the topic when it lives in one."""
+    if game.thread_id is None:
+        return game.chat.title
+    if game.topic_name is None:
+        return _("{group} (topic {topic})").format(group=game.chat.title,
+                                                   topic=game.thread_id)
+    return "{group} › {topic}".format(group=game.chat.title,
+                                      topic=game.topic_name)
+
+
+@user_locale
+async def select_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handler for callback queries to select the current game"""
+    query = update.callback_query
+    user_id = query.from_user.id
+
+    game = gm.game_by_id(query.data) if query.data else None
+    player = None
+    if game is not None:
+        for candidate in gm.userid_players.get(user_id, list()):
+            if candidate.game is game:
+                player = candidate
+                break
+
+    if player is None:
+        await safe_call(context.bot.answer_callback_query(
+            query.id, text=_("Game not found."), show_alert=True))
+        return
+
+    gm.userid_current[user_id] = player
+
+    back = [[InlineKeyboardButton(text=_("Back to last group"),
+                                  switch_inline_query='')]]
+    await safe_call(context.bot.answer_callback_query(
+        query.id,
+        text=_("Please switch to the group you selected!"),
+        show_alert=False))
+
+    # The message with the game list may have been deleted, or be too old
+    # for Telegram to show it to bots.
+    chat_id = query.message.chat.id
+    await safe_call(context.bot.edit_message_text(
+        chat_id=chat_id,
+        message_id=query.message.message_id,
+        text=_("Selected group: {group}\n"
+               "<b>Make sure that you switch to the correct "
+               "group!</b>").format(group=html.escape(game_title(game))),
+        reply_markup=InlineKeyboardMarkup(back),
+        parse_mode=ParseMode.HTML), chat_id)
+
+
+async def status_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Remove a user who left the group from every game in the chat.
+
+    Telegram only says the user left the group, not which topics they were
+    playing in. The update processor runs this update without a key, so each
+    affected game is handled under its own lock, one game at a time.
+    """
+    chat = update.message.chat
+    user = update.message.left_chat_member
+    if user is None:
+        return
+
+    # Right after a group became a supergroup, its games may not have moved
+    # to the new id yet.
+    chat_ids = dict.fromkeys((chat.id, update_processor.lock_chat_id(chat.id)))
+    affected = [game for chat_id in chat_ids
+                for game in gm.games_in_chat(chat_id)
+                if any(p.user.id == user.id for p in game.players)]
+
+    for game in affected:
+        async with update_processor.serialized((chat.id, game.thread_id)):
+            # The game may have ended or been replaced while another topic
+            # was being handled.
+            if not game_is_running(game):
+                continue
+            with locale_stack(game_locale_stack(game)):
+                await remove_departed_player(context, game, user)
+
+
+async def topic_edited(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Save a renamed topic's name, for its running game and later ones."""
+    message = update.message
+    name = message.forum_topic_edited.name
+    thread_id = topic_id(message)
+    # Games in General use the chat title. A missing name means only the
+    # icon changed.
+    if name is None or thread_id is None:
+        return
+    chat_id = message.chat.id
+    with db_session:
+        topic = Topic.get(chat_id=chat_id, thread_id=thread_id)
+        if topic is None:
+            Topic(chat_id=chat_id, thread_id=thread_id, name=name)
+        else:
+            topic.name = name
+    game = gm.game_for_chat_topic(chat_id, thread_id)
+    if game is not None:
+        game.topic_name = name
+
+
+async def chat_migrated(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Move the games of a group that became a supergroup to its new id.
+
+    Telegram sends one message in the old group (migrate_to_chat_id) and one
+    in the supergroup (migrate_from_chat_id). Both run under the old group's
+    lock (see UnoUpdateProcessor), and whichever comes first moves the games.
+    """
+    message = update.message
+    if message.migrate_to_chat_id is not None:
+        old_id = message.chat.id
+        new_chat = Chat(message.migrate_to_chat_id, Chat.SUPERGROUP,
+                        title=message.chat.title)
+        new_chat.set_bot(context.bot)
+    else:
+        old_id = message.migrate_from_chat_id
+        new_chat = message.chat
+
+    games = gm.games_in_chat(old_id)
+    stuck = gm.move_chat(old_id, new_chat)
+    for game in games:
+        if game in stuck:
+            logger.info("%s: ended, the supergroup %s already has a game",
+                        game, new_chat.id)
+            gm.end_game(game)
+        else:
+            logger.info("%s: moved from chat %s, the group became a "
+                        "supergroup", game, old_id)
+
+
+async def remove_departed_player(context, game, user):
+    """Take ``user`` out of ``game`` and announce it. Runs under the game's lock."""
+    chat = game.chat
+    player = gm.player_for_user_in_chat(user, chat, thread_id=game.thread_id)
+    if player is None:
+        return
+    was_current = player is game.current_player
+
+    try:
+        gm.leave_game(user, chat, thread_id=game.thread_id)
+    except NoGameInChatError:
+        return
+    except NotEnoughPlayersError:
+        end_game(game, f"{log_name(user)} left the group")
+        await send_async(context.bot, chat.id,
+                         text=__("Game ended!", multi=game.translate),
+                         message_thread_id=game.thread_id)
+        return
+
+    logger.info("%s: %s left the group and was removed", game, log_name(user))
+    await send_async(context.bot, chat.id,
+                     text=__("Removing {name} from the game",
+                             multi=game.translate)
+                     .format(name=display_name(user)),
+                     message_thread_id=game.thread_id)
+
+    if game.started and was_current:
+        start_player_countdown(game, context.job_queue)
 
 
 @game_locales
 @user_locale
-def start_game(update: Update, context: CallbackContext):
+async def start_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Handler for the /start command"""
 
     if update.message.chat.type != 'private':
         chat = update.message.chat
+        thread_id = get_thread_id(update)
+        game = _game_in_chat(chat.id, thread_id)
 
-        try:
-            game = gm.chatid_games[chat.id][-1]
-        except (KeyError, IndexError):
-            send_async(context.bot, chat.id,
+        if game is None:
+            await send_async(context.bot, chat.id,
                        text=_("There is no game running in this chat. Create "
-                              "a new one with /new"))
+                              "a new one with /new"),
+                       message_thread_id=thread_id)
             return
 
         if game.started:
-            send_async(context.bot, chat.id, text=_("The game has already started"))
+            await send_async(context.bot, chat.id, text=_("The game has already started"),
+                       message_thread_id=game.thread_id)
 
         elif len(game.players) < MIN_PLAYERS:
-            send_async(context.bot, chat.id,
+            await send_async(context.bot, chat.id,
                        text=__("At least {minplayers} players must /join the game "
-                              "before you can start it").format(minplayers=MIN_PLAYERS))
+                              "before you can start it").format(minplayers=MIN_PLAYERS),
+                       message_thread_id=game.thread_id)
 
         else:
             # Starting a game
@@ -375,7 +610,14 @@ def start_game(update: Update, context: CallbackContext):
 
             for player in game.players:
                 player.draw_first_hand()
-            choice = [[InlineKeyboardButton(text=_("Make your choice!"), switch_inline_query_current_chat='')]]
+            logger.info("%s: started in %s mode with %d players", game,
+                        game.mode, len(game.players))
+
+            # Arm the timer before any send, so a failed send cannot leave
+            # a started game without one.
+            start_player_countdown(game, context.job_queue)
+
+            choice = [[InlineKeyboardButton(text=_("Make your choice!"), switch_inline_query_current_chat=game.id)]]
             first_message = (
                 __("First player: {name}\n"
                    "Use /close to stop people from joining the game.\n"
@@ -383,170 +625,192 @@ def start_game(update: Update, context: CallbackContext):
                    multi=game.translate)
                 .format(name=display_name(game.current_player.user)))
 
-            def send_first():
-                """Send the first card and player"""
+            await safe_call(context.bot.send_sticker(
+                chat.id,
+                sticker=c.STICKERS[str(game.last_card)],
+                message_thread_id=game.thread_id), chat.id)
 
-                context.bot.sendSticker(chat.id,
-                                sticker=c.STICKERS[str(game.last_card)],
-                                timeout=TIMEOUT)
+            await send_async(context.bot, chat.id,
+                             text=first_message,
+                             reply_markup=InlineKeyboardMarkup(choice),
+                             message_thread_id=game.thread_id)
 
-                context.bot.sendMessage(chat.id,
-                                text=first_message,
-                                reply_markup=InlineKeyboardMarkup(choice),
-                                timeout=TIMEOUT)
+    elif context.args and context.args[0] == 'select':
+        user_id = update.message.from_user.id
+        players = gm.userid_players.get(user_id, list())
 
-            dispatcher.run_async(send_first)
-            start_player_countdown(context.bot, game, context.job_queue)
-
-    elif len(context.args) and context.args[0] == 'select':
-        players = gm.userid_players[update.message.from_user.id]
+        if not players:
+            await send_async(context.bot, update.message.chat_id,
+                       text=_('Not playing right now. Use /new to '
+                              'start a game or /join to join the '
+                              'current game in this group'))
+            return
 
         groups = list()
         for player in players:
-            title = player.game.chat.title
+            title = game_title(player.game)
 
-            if player == gm.userid_current[update.message.from_user.id]:
-                title = '- %s -' % player.game.chat.title
+            if player is gm.userid_current.get(user_id):
+                title = '▶️ %s' % title
 
             groups.append(
                 [InlineKeyboardButton(text=title,
-                                      callback_data=str(player.game.chat.id))]
+                                      callback_data=player.game.id)]
             )
 
-        send_async(context.bot, update.message.chat_id,
+        await send_async(context.bot, update.message.chat_id,
                    text=_('Please select the group you want to play in.'),
                    reply_markup=InlineKeyboardMarkup(groups))
 
     else:
-        help_handler(update, context)
+        await help_handler(update, context)
 
 
 @user_locale
-def close_game(update: Update, context: CallbackContext):
+async def close_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Handler for the /close command"""
     chat = update.message.chat
     user = update.message.from_user
-    games = gm.chatid_games.get(chat.id)
+    thread_id = get_thread_id(update)
+    game = _game_in_chat(chat.id, thread_id)
 
-    if not games:
-        send_async(context.bot, chat.id,
-                   text=_("There is no running game in this chat."))
+    if game is None:
+        await send_async(context.bot, chat.id,
+                   text=_("There is no running game in this chat."),
+                   message_thread_id=thread_id)
         return
-
-    game = games[-1]
 
     if user.id in game.owner:
         game.open = False
-        send_async(context.bot, chat.id, text=_("Closed the lobby. "
-                                        "No more players can join this game."))
+        await send_async(context.bot, chat.id, text=_("Closed the lobby. "
+                                        "No more players can join this game."),
+                   message_thread_id=game.thread_id)
         return
 
     else:
-        send_async(context.bot, chat.id,
+        await send_async(context.bot, chat.id,
                    text=_("Only the game creator ({name}) and admin can do that.")
                    .format(name=game.starter.first_name),
-                   reply_to_message_id=update.message.message_id)
+                   reply_to_message_id=update.message.message_id,
+                   message_thread_id=game.thread_id)
         return
 
 
 @user_locale
-def open_game(update: Update, context: CallbackContext):
+async def open_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Handler for the /open command"""
     chat = update.message.chat
     user = update.message.from_user
-    games = gm.chatid_games.get(chat.id)
+    thread_id = get_thread_id(update)
+    game = _game_in_chat(chat.id, thread_id)
 
-    if not games:
-        send_async(context.bot, chat.id,
-                   text=_("There is no running game in this chat."))
+    if game is None:
+        await send_async(context.bot, chat.id,
+                   text=_("There is no running game in this chat."),
+                   message_thread_id=thread_id)
         return
-
-    game = games[-1]
 
     if user.id in game.owner:
         game.open = True
-        send_async(context.bot, chat.id, text=_("Opened the lobby. "
-                                        "New players may /join the game."))
+        await send_async(context.bot, chat.id, text=_("Opened the lobby. "
+                                        "New players may /join the game."),
+                   message_thread_id=game.thread_id)
         return
     else:
-        send_async(context.bot, chat.id,
+        await send_async(context.bot, chat.id,
                    text=_("Only the game creator ({name}) and admin can do that.")
                    .format(name=game.starter.first_name),
-                   reply_to_message_id=update.message.message_id)
+                   reply_to_message_id=update.message.message_id,
+                   message_thread_id=game.thread_id)
         return
 
 
 @user_locale
-def enable_translations(update: Update, context: CallbackContext):
+async def enable_translations(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Handler for the /enable_translations command"""
     chat = update.message.chat
     user = update.message.from_user
-    games = gm.chatid_games.get(chat.id)
+    thread_id = get_thread_id(update)
+    game = _game_in_chat(chat.id, thread_id)
 
-    if not games:
-        send_async(context.bot, chat.id,
-                   text=_("There is no running game in this chat."))
+    if game is None:
+        await send_async(context.bot, chat.id,
+                   text=_("There is no running game in this chat."),
+                   message_thread_id=thread_id)
         return
-
-    game = games[-1]
 
     if user.id in game.owner:
         game.translate = True
-        send_async(context.bot, chat.id, text=_("Enabled multi-translations. "
-                                        "Disable with /disable_translations"))
+        await send_async(context.bot, chat.id, text=_("Enabled multi-translations. "
+                                        "Disable with /disable_translations"),
+                   message_thread_id=game.thread_id)
         return
 
     else:
-        send_async(context.bot, chat.id,
+        await send_async(context.bot, chat.id,
                    text=_("Only the game creator ({name}) and admin can do that.")
                    .format(name=game.starter.first_name),
-                   reply_to_message_id=update.message.message_id)
+                   reply_to_message_id=update.message.message_id,
+                   message_thread_id=game.thread_id)
         return
 
 
 @user_locale
-def disable_translations(update: Update, context: CallbackContext):
+async def disable_translations(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Handler for the /disable_translations command"""
     chat = update.message.chat
     user = update.message.from_user
-    games = gm.chatid_games.get(chat.id)
+    thread_id = get_thread_id(update)
+    game = _game_in_chat(chat.id, thread_id)
 
-    if not games:
-        send_async(context.bot, chat.id,
-                   text=_("There is no running game in this chat."))
+    if game is None:
+        await send_async(context.bot, chat.id,
+                   text=_("There is no running game in this chat."),
+                   message_thread_id=thread_id)
         return
-
-    game = games[-1]
 
     if user.id in game.owner:
         game.translate = False
-        send_async(context.bot, chat.id, text=_("Disabled multi-translations. "
+        await send_async(context.bot, chat.id, text=_("Disabled multi-translations. "
                                         "Enable them again with "
-                                        "/enable_translations"))
+                                        "/enable_translations"),
+                   message_thread_id=game.thread_id)
         return
 
     else:
-        send_async(context.bot, chat.id,
+        await send_async(context.bot, chat.id,
                    text=_("Only the game creator ({name}) and admin can do that.")
                    .format(name=game.starter.first_name),
-                   reply_to_message_id=update.message.message_id)
+                   reply_to_message_id=update.message.message_id,
+                   message_thread_id=game.thread_id)
         return
 
 
 @game_locales
 @user_locale
-def skip_player(update: Update, context: CallbackContext):
+async def skip_player(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Handler for the /skip command"""
     chat = update.message.chat
     user = update.message.from_user
+    thread_id = get_thread_id(update)
 
-    player = gm.player_for_user_in_chat(user, chat)
+    player = gm.player_for_user_in_chat(user, chat, thread_id=thread_id)
     if not player:
-        send_async(context.bot, chat.id,
-                   text=_("You are not playing in a game in this chat."))
+        await send_async(context.bot, chat.id,
+                   text=_("You are not playing in a game in this chat."),
+                   message_thread_id=thread_id)
         return
 
     game = player.game
+
+    if not game.started:
+        await send_async(context.bot, chat.id,
+                   text=_("The game is not started yet. "
+                          "Join the game with /join and start the game with /start"),
+                   reply_to_message_id=update.message.message_id,
+                   message_thread_id=game.thread_id)
+        return
+
     skipped_player = game.current_player
 
     started = skipped_player.turn_started
@@ -557,19 +821,23 @@ def skip_player(update: Update, context: CallbackContext):
     # You can skip yourself even if you have time left (you'll still draw)
     if delta < skipped_player.waiting_time and player != skipped_player:
         n = skipped_player.waiting_time - delta
-        send_async(context.bot, chat.id,
+        await send_async(context.bot, chat.id,
                    text=_("Please wait {time} second",
                           "Please wait {time} seconds",
                           n)
                    .format(time=n),
-                   reply_to_message_id=update.message.message_id)
+                   reply_to_message_id=update.message.message_id,
+                   message_thread_id=game.thread_id)
     else:
-        do_skip(context.bot, player)
+        messages = do_skip(player)
+        if game_is_running(game):
+            start_player_countdown(game, context.job_queue)
+        await announce(context.bot, game, messages)
 
 
 @game_locales
 @user_locale
-def reply_to_query(update: Update, context: CallbackContext):
+async def reply_to_query(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """
     Handler for inline queries.
     Builds the result list for inline queries and answers to the client.
@@ -577,15 +845,19 @@ def reply_to_query(update: Update, context: CallbackContext):
     results = list()
     switch = None
 
-    try:
-        user = update.inline_query.from_user
-        user_id = user.id
-        players = gm.userid_players[user_id]
-        player = gm.userid_current[user_id]
+    user = update.inline_query.from_user
+    user_id = user.id
+    player = gm.player_for_query(user_id, update.inline_query.query)
+    has_game = player is not None
+    if has_game:
+        # Typing @bot by hand later should open the game used last.
+        gm.userid_current[user_id] = player
         game = player.game
-    except KeyError:
-        add_no_game(results)
     else:
+        game = None
+        add_no_game(results)
+
+    if has_game:
 
         # The game has not started.
         # The creator may change the game mode, other users just get a "game has not started" message.
@@ -614,130 +886,289 @@ def reply_to_query(update: Update, context: CallbackContext):
                     add_call_bluff(results, game)
 
                 playable = player.playable_cards()
-                added_ids = list()  # Duplicates are not allowed
-
+                added_ids = set()  # Duplicates are not allowed
+                hand = []
                 for card in sorted(player.cards):
-                    add_card(game, card, results,
-                             can_play=(card in playable and
-                                            str(card) not in added_ids))
-                    added_ids.append(str(card))
+                    hand.append((card, card in playable and
+                                 str(card) not in added_ids))
+                    added_ids.add(str(card))
+
+                # Telegram takes 50 results at a time and asks for more when
+                # the player scrolls. Greyed-out cards from the end of the
+                # hand move behind the game info (the + 1), so the first 50
+                # hold every playable card if they fit.
+                excess = (len(results) + len(hand) + 1
+                          - InlineQueryLimit.RESULTS)
+                later = []
+                for i in reversed(range(len(hand))):
+                    if excess <= 0:
+                        break
+                    if not hand[i][1]:
+                        later.insert(0, hand.pop(i))
+                        excess -= 1
+
+                for card, can_play in hand:
+                    add_card(game, card, results, can_play=can_play)
 
                 add_gameinfo(game, results)
 
-        elif user_id != game.current_player.user.id or not game.started:
+                for card, can_play in later:
+                    add_card(game, card, results, can_play=False)
+
+        elif user_id != game.current_player.user.id:
+            # Not the current player: show the hand, nothing playable.
             for card in sorted(player.cards):
                 add_card(game, card, results, can_play=False)
 
         else:
             add_gameinfo(game, results)
 
-        for result in results:
-            result.id += ':%d' % player.anti_cheat
+        if len(gm.userid_players.get(user_id, ())) > 1:
+            switch = _('Current game: {game}').format(game=game_title(game))
 
-        if players and game and len(players) > 1:
-            switch = _('Current game: {game}').format(game=game.chat.title)
+    # Re-encode every result_id as <game_id>:<base_id>:<anti_cheat> so the
+    # UpdateProcessor can route ChosenInlineResult updates to the right game
+    # lock and process_result can resolve the game directly. Non-game results
+    # (no_game sentinel) are tagged with the pseudo game-id 'none' so the
+    # decode contract stays uniform.
+    if has_game:
+        encode_results_list(results, game_id=game.id,
+                            anti_cheat=player.anti_cheat)
+    else:
+        encode_results_list(results, game_id=PSEUDO_GAME_ID, anti_cheat=0)
 
-    answer_async(context.bot, update.inline_query.id, results, cache_time=0,
-                 switch_pm_text=switch, switch_pm_parameter='select')
+    button = None
+    if switch:
+        button = InlineQueryResultsButton(text=switch, start_parameter='select')
+    # PTB sends the page of 50 that ``offset`` names and the number of the
+    # next one. The offset comes from the client, so only digits pass.
+    offset = update.inline_query.offset
+    await answer_async(context.bot, update.inline_query.id, results, cache_time=0,
+                       button=button,
+                       current_offset=offset if offset.isdigit() else '')
 
 
 @game_locales
 @user_locale
-def process_result(update: Update, context: CallbackContext):
+async def process_result(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """
     Handler for chosen inline results.
     Checks the players actions and acts accordingly.
+
+    Per-game serialization is owned by :class:`UnoUpdateProcessor`; this
+    handler runs inside the (chat, thread) lock and must not acquire its own.
     """
     try:
         user = update.chosen_inline_result.from_user
-        player = gm.userid_current[user.id]
-        game = player.game
-        result_id = update.chosen_inline_result.result_id
-        chat = game.chat
-    except (KeyError, AttributeError):
+        raw_result_id = update.chosen_inline_result.result_id
+    except AttributeError:
         return
 
-    logger.debug("Selected result: " + result_id)
+    logger.debug("%s chose result %s", log_name(user), raw_result_id)
 
-    result_id, anti_cheat = result_id.split(':')
-    last_anti_cheat = player.anti_cheat
+    decoded = decode_result_id(raw_result_id)
+    if decoded is None:
+        # Old-format ID (bot was restarted mid-game) or unknown sentinel.
+        return
+
+    base_id = decoded.base_id
+    anti_cheat = decoded.anti_cheat
+
+    if base_id in ('hand', 'gameinfo', 'nogame'):
+        return
+
+    # The game may have ended, or the user left it, between the inline query
+    # and the choice. Telegram does not say which chat the user was typing
+    # in, so the only place to say so is a direct message.
+    game = gm.game_by_id(decoded.game_id)
+    if game is None:
+        await send_async(context.bot, user.id,
+                         text=_("This game has already ended."))
+        return
+    player = next((p for p in game.players if p.user.id == user.id), None)
+    if player is None:
+        await send_async(context.bot, user.id,
+                         text=_("You are no longer in this game."))
+        return
+    chat = game.chat
+
+    if base_id.startswith('mode_'):
+        mode = base_id[5:]
+        if (mode not in GAME_MODES or game.started
+                or not user_is_creator(user, game)):
+            return
+        game.set_mode(mode)
+        logger.info("%s: mode set to %s", game, mode)
+        await send_async(context.bot, chat.id,
+                         text=__("Gamemode changed to {mode}".format(mode=mode)),
+                         message_thread_id=game.thread_id)
+        return
+    if len(base_id) == 36:  # UUID-only result (legacy "other cards" placeholder)
+        return
+
+    if anti_cheat != player.anti_cheat:
+        logger.info("%s: cheat attempt by %s", game, log_name(user))
+        await send_async(context.bot, chat.id,
+                         text=__("Cheat attempt by {name}", multi=game.translate)
+                         .format(name=display_name(player.user)),
+                         message_thread_id=game.thread_id)
+        return
+
+    if not is_action_allowed(game, player, base_id):
+        # A result list the client cached, or a move that already happened.
+        logger.info("%s: ignoring %s by %s, not a legal move right now",
+                    game, base_id, log_name(user))
+        return
+
     player.anti_cheat += 1
 
-    if result_id in ('hand', 'gameinfo', 'nogame'):
-        return
-    elif result_id.startswith('mode_'):
-        # First 5 characters are 'mode_', the rest is the gamemode.
-        mode = result_id[5:]
-        game.set_mode(mode)
-        logger.info("Gamemode changed to {mode}".format(mode = mode))
-        send_async(context.bot, chat.id, text=__("Gamemode changed to {mode}".format(mode = mode)))
-        return
-    elif len(result_id) == 36:  # UUID result
-        return
-    elif int(anti_cheat) != last_anti_cheat:
-        send_async(context.bot, chat.id,
-                   text=__("Cheat attempt by {name}", multi=game.translate)
-                   .format(name=display_name(player.user)))
-        return
-    elif result_id == 'call_bluff':
-        reset_waiting_time(context.bot, player)
-        do_call_bluff(context.bot, player)
-    elif result_id == 'draw':
-        reset_waiting_time(context.bot, player)
-        do_draw(context.bot, player)
-    elif result_id == 'pass':
+    # Apply the whole move before the first await, so no inline query can
+    # see a half-applied game state.
+    messages = []
+    if base_id == 'call_bluff':
+        messages += reset_waiting_time(player)
+        messages += do_call_bluff(player)
+    elif base_id == 'draw':
+        messages += reset_waiting_time(player)
+        messages += do_draw(player)
+    elif base_id == 'pass':
         game.turn()
-    elif result_id in c.COLORS:
-        game.choose_color(result_id)
+    elif base_id in c.COLORS:
+        game.choose_color(base_id)
     else:
-        reset_waiting_time(context.bot, player)
-        do_play_card(context.bot, player, result_id)
+        messages += reset_waiting_time(player)
+        messages += do_play_card(player, base_id)
 
-    if game_is_running(game):
+    running = game_is_running(game)
+    if running:
+        start_player_countdown(game, context.job_queue)
+
+    await announce(context.bot, game, messages)
+
+    if running:
         nextplayer_message = (
             __("Next player: {name}", multi=game.translate)
             .format(name=display_name(game.current_player.user)))
-        choice = [[InlineKeyboardButton(text=_("Make your choice!"), switch_inline_query_current_chat='')]]
-        send_async(context.bot, chat.id,
+        choice = [[InlineKeyboardButton(text=_("Make your choice!"), switch_inline_query_current_chat=game.id)]]
+        await send_async(context.bot, chat.id,
                         text=nextplayer_message,
-                        reply_markup=InlineKeyboardMarkup(choice))
-        start_player_countdown(context.bot, game, context.job_queue)
+                        reply_markup=InlineKeyboardMarkup(choice),
+                        message_thread_id=game.thread_id)
 
 
-def reset_waiting_time(bot, player):
-    """Resets waiting time for a player and sends a notice to the group"""
-    chat = player.game.chat
+def reset_waiting_time(player):
+    """Reset a player's skip timer. Returns the notice to send, if any."""
+    if player.waiting_time >= WAITING_TIME:
+        return []
+    player.waiting_time = WAITING_TIME
+    game = player.game
+    return [__("Waiting time for {name} has been reset to "
+               "{time} seconds", multi=game.translate)
+            .format(name=display_name(player.user), time=WAITING_TIME)]
 
-    if player.waiting_time < WAITING_TIME:
-        player.waiting_time = WAITING_TIME
-        send_async(bot, chat.id,
-                   text=__("Waiting time for {name} has been reset to {time} "
-                           "seconds", multi=player.game.translate)
-                   .format(name=display_name(player.user), time=WAITING_TIME))
+
+async def post_init(application):
+    """Set bot commands and validate configuration on startup"""
+    me = await application.bot.get_me()
+    logger.info("Running as @%s", me.username)
+    if not me.supports_inline_queries:
+        logger.warning("Inline mode is NOT enabled for @%s. "
+                       "Players will not be able to select cards. "
+                       "Enable it via @BotFather /setinline.", me.username)
+
+    await application.bot.set_my_commands([
+        BotCommand('new', 'Start a new game'),
+        BotCommand('join', 'Join the current game'),
+        BotCommand('start', 'Start the game'),
+        BotCommand('leave', 'Leave the game you\'re in'),
+        BotCommand('close', 'Close the game lobby'),
+        BotCommand('open', 'Open the game lobby'),
+        BotCommand('kill', 'Terminate the game'),
+        BotCommand('kick', 'Kick players out of the game'),
+        BotCommand('skip', 'Skip the current player'),
+        BotCommand('notify_me', 'Get notified about new games'),
+        BotCommand('help', 'How to use this bot?'),
+        BotCommand('modes', 'Explanation of game modes'),
+        BotCommand('settings', 'Language and other settings'),
+        BotCommand('stats', 'Show statistics'),
+        BotCommand('source', 'See source information'),
+        BotCommand('news', 'All news about this bot'),
+    ])
+    load_stats.start(STATS_INTERVAL)
 
 
-# Add all handlers to the dispatcher and run the bot
-dispatcher.add_handler(InlineQueryHandler(reply_to_query))
-dispatcher.add_handler(ChosenInlineResultHandler(process_result, pass_job_queue=True))
-dispatcher.add_handler(CallbackQueryHandler(select_game))
-dispatcher.add_handler(CommandHandler('start', start_game, pass_args=True, pass_job_queue=True))
-dispatcher.add_handler(CommandHandler('new', new_game))
-dispatcher.add_handler(CommandHandler('kill', kill_game))
-dispatcher.add_handler(CommandHandler('join', join_game))
-dispatcher.add_handler(CommandHandler('leave', leave_game))
-dispatcher.add_handler(CommandHandler('kick', kick_player))
-dispatcher.add_handler(CommandHandler('open', open_game))
-dispatcher.add_handler(CommandHandler('close', close_game))
-dispatcher.add_handler(CommandHandler('enable_translations',
-                                      enable_translations))
-dispatcher.add_handler(CommandHandler('disable_translations',
-                                      disable_translations))
-dispatcher.add_handler(CommandHandler('skip', skip_player))
-dispatcher.add_handler(CommandHandler('notify_me', notify_me))
-simple_commands.register()
-settings.register()
-dispatcher.add_handler(MessageHandler(Filters.status_update, status_update))
-dispatcher.add_error_handler(error)
+async def post_stop(application):
+    load_stats.stop()
+    await drain_background_tasks()
 
-start_bot(updater)
-updater.idle()
+
+def setup_logging():
+    handlers: list[logging.Handler] = [logging.StreamHandler()]
+    if LOG_FILE:
+        directory = os.path.dirname(LOG_FILE)
+        if directory:
+            os.makedirs(directory, exist_ok=True)
+        handlers.append(RotatingFileHandler(
+            LOG_FILE, maxBytes=10 * 1024 * 1024, backupCount=5,
+            encoding='utf-8'))
+    logging.basicConfig(
+        format='%(asctime)s %(levelname)s %(name)s: %(message)s',
+        level=LOG_LEVEL,
+        handlers=handlers,
+    )
+    # httpx logs every request at INFO, with the bot token in the URL.
+    quiet = max(logging.WARNING, logging.getLogger().level)
+    for name in ('httpx', 'httpcore', 'apscheduler'):
+        logging.getLogger(name).setLevel(quiet)
+    # Without retries the rate limiter only logs an ERROR with a traceback
+    # for each 429, which safe_call and the error handler log already.
+    logging.getLogger('telegram.ext.AIORateLimiter').setLevel(logging.CRITICAL)
+
+
+def main():
+    setup_logging()
+
+    application.add_handler(InlineQueryHandler(reply_to_query))
+    application.add_handler(ChosenInlineResultHandler(process_result))
+    application.add_handler(CallbackQueryHandler(select_game))
+    # Handlers read update.message, which is None for edited messages.
+    new_msg = filters.UpdateType.MESSAGE
+    application.add_handler(CommandHandler('start', start_game, new_msg))
+    application.add_handler(CommandHandler('new', new_game, new_msg))
+    application.add_handler(CommandHandler('kill', kill_game, new_msg))
+    application.add_handler(CommandHandler('join', join_game, new_msg))
+    application.add_handler(CommandHandler('leave', leave_game, new_msg))
+    application.add_handler(CommandHandler('kick', kick_player, new_msg))
+    application.add_handler(CommandHandler('open', open_game, new_msg))
+    application.add_handler(CommandHandler('close', close_game, new_msg))
+    application.add_handler(CommandHandler('enable_translations',
+                                           enable_translations, new_msg))
+    application.add_handler(CommandHandler('disable_translations',
+                                           disable_translations, new_msg))
+    application.add_handler(CommandHandler('skip', skip_player, new_msg))
+    application.add_handler(CommandHandler('notify_me', notify_me, new_msg))
+    simple_commands.register()
+    if DEBUG_COMMANDS:
+        debug_commands.register()
+        logger.warning("Debug commands are on; never use that on a public bot")
+    settings.register()
+    application.add_handler(MessageHandler(
+        new_msg & filters.StatusUpdate.LEFT_CHAT_MEMBER, status_update))
+    application.add_handler(MessageHandler(
+        new_msg & filters.StatusUpdate.FORUM_TOPIC_EDITED, topic_edited))
+    application.add_handler(MessageHandler(
+        new_msg & filters.StatusUpdate.MIGRATE, chat_migrated))
+    load_stats.register(application, STATS_INTERVAL)
+    if IDLE_GAME_TIMEOUT > 0:
+        application.job_queue.run_repeating(
+            end_idle_games, interval=IDLE_SWEEP_INTERVAL,
+            first=IDLE_SWEEP_INTERVAL, name='end_idle_games')
+    application.add_error_handler(error)
+    application.post_init = post_init
+    application.post_stop = post_stop
+
+    start_bot(application)
+
+
+if __name__ == '__main__':
+    main()

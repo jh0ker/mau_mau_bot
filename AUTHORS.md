@@ -13,5 +13,6 @@ The following wonderful people contributed directly or indirectly to this projec
 - [pan93412](https://github.com/pan93412)
 - [qubitnerd](https://github.com/qubitnerd)
 - [SYHGroup](https://github.com/SYHGroup)
+- [Wachhund](https://github.com/Wachhund)
 
 Please add yourself here alphabetically when you submit your first pull request.

@@ -19,11 +19,15 @@
 
 
 import logging
+import uuid
 from config import ADMIN_LIST, OPEN_LOBBY, DEFAULT_GAMEMODE, ENABLE_TRANSLATIONS
 from datetime import datetime
 
 from deck import Deck
 import card as c
+
+logger = logging.getLogger(__name__)
+
 
 class Game(object):
     """ This class represents a game of UNO """
@@ -36,17 +40,23 @@ class Game(object):
     starter = None
     mode = DEFAULT_GAMEMODE
     job = None
-    owner = ADMIN_LIST
     open = OPEN_LOBBY
     translate = ENABLE_TRANSLATIONS
 
     def __init__(self, chat):
         self.chat = chat
+        self.id = uuid.uuid4().hex[:12]
         self.last_card = None
+        self.thread_id = None
+        self.topic_name = None
+        self.owner = list(ADMIN_LIST) if ADMIN_LIST else []
+        self.last_activity = datetime.now()
 
         self.deck = Deck()
 
-        self.logger = logging.getLogger(__name__)
+    def __str__(self):
+        topic = f", topic {self.thread_id}" if self.thread_id is not None else ""
+        return f'game {self.id} in "{self.chat.title}" (chat {self.chat.id}{topic})'
 
     @property
     def players(self):
@@ -71,6 +81,15 @@ class Game(object):
 
         self._first_card_()
         self.started = True
+        self.last_activity = datetime.now()
+
+    def mark_activity(self):
+        self.last_activity = datetime.now()
+
+    def idle_seconds(self):
+        """Seconds since the game was created or started, a player joined,
+        drew or played, or the turn changed."""
+        return (datetime.now() - self.last_activity).total_seconds()
 
     def set_mode(self, mode):
         self.mode = mode
@@ -81,11 +100,11 @@ class Game(object):
 
     def turn(self):
         """Marks the turn as over and change the current player"""
-        self.logger.debug("Next Player")
         self.current_player = self.current_player.next
         self.current_player.drew = False
         self.current_player.turn_started = datetime.now()
         self.choosing_color = False
+        self.last_activity = self.current_player.turn_started
 
     def _first_card_(self):
         # In case that the player did not select a game mode
@@ -93,13 +112,12 @@ class Game(object):
             self.set_mode(DEFAULT_GAMEMODE)
 
         # The first card should not be a special card
-        while not self.last_card or self.last_card.special:
-            self.last_card = self.deck.draw()
-            # If the card drawn was special, return it to the deck and loop again
-            if self.last_card.special:
-                self.deck.dismiss(self.last_card)
+        card = self.deck.draw()
+        while card.special:
+            self.deck.dismiss(card)
+            card = self.deck.draw()
 
-        self.play_card(self.last_card)
+        self.play_card(card)
 
     def play_card(self, card):
         """
@@ -107,18 +125,17 @@ class Game(object):
         Should be called only from Player.play or on game start to play the
         first card
         """
-        self.deck.dismiss(self.last_card)
+        if self.last_card is not None:
+            self.deck.dismiss(self.last_card)
         self.last_card = card
 
-        self.logger.info("Playing card " + repr(card))
+        logger.debug("%s: card %s played", self, card)
         if card.value == c.SKIP:
             self.turn()
         elif card.special == c.DRAW_FOUR:
             self.draw_counter += 4
-            self.logger.debug("Draw counter increased by 4")
         elif card.value == c.DRAW_TWO:
             self.draw_counter += 2
-            self.logger.debug("Draw counter increased by 2")
         elif card.value == c.REVERSE:
             # Special rule for two players
             if self.current_player == self.current_player.next.next:
@@ -130,7 +147,6 @@ class Game(object):
         if card.special not in (c.CHOOSE, c.DRAW_FOUR):
             self.turn()
         else:
-            self.logger.debug("Choosing Color...")
             self.choosing_color = True
 
     def choose_color(self, color):

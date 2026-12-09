@@ -1,43 +1,108 @@
-import random
-
+import asyncio
 import logging
 
 import card as c
-from datetime import datetime
 
-from telegram import Message, Chat
-from telegram.ext import CallbackContext
+from telegram.ext import ContextTypes
 from apscheduler.jobstores.base import JobLookupError
 
-from config import TIME_REMOVAL_AFTER_SKIP, MIN_FAST_TURN_TIME
+from config import IDLE_GAME_TIMEOUT, TIME_REMOVAL_AFTER_SKIP, MIN_FAST_TURN_TIME
+from pony.orm import db_session
 from errors import DeckEmptyError, NotEnoughPlayersError
-from internationalization import __, _
+from internationalization import __, game_locale_stack, locale_stack
+from promotions import send_promotion
 from shared_vars import gm
 from user_setting import UserSetting
-from utils import send_async, display_name, game_is_running
+from utils import (display_name, fire_and_forget, game_is_running, log_name,
+                   send_async)
 
 logger = logging.getLogger(__name__)
+
+
+def end_game(game, reason):
+    """End the game and, now and then, advertise the other UNO bots.
+    ``reason`` goes to the log."""
+    logger.info("%s: ended, %s", game, reason)
+    gm.end_game(game)
+    fire_and_forget(send_promotion(game.chat, chance=0.15,
+                                   message_thread_id=game.thread_id))
+
+
+IDLE_SWEEP_INTERVAL = 3600
+
+
+async def end_idle_games(context: ContextTypes.DEFAULT_TYPE):
+    """Job-queue callback: end every game and lobby without a move for
+    IDLE_GAME_TIMEOUT seconds. It sends nothing, since players who left a
+    game that long ago don't want a message about it."""
+    # Late import to avoid an import cycle at module load.
+    from shared_vars import update_processor
+    for game in list(gm.games_by_id.values()):
+        if game.idle_seconds() < IDLE_GAME_TIMEOUT:
+            continue
+        async with update_processor.serialized((game.chat.id, game.thread_id)):
+            # A move may have come in while this waited for the lock.
+            if (gm.game_by_id(game.id) is not game
+                    or game.idle_seconds() < IDLE_GAME_TIMEOUT):
+                continue
+            logger.info("%s: ended, idle for %.0f hours",
+                        game, game.idle_seconds() / 3600)
+            gm.end_game(game)
+        await asyncio.sleep(0)  # let updates run between games
+
 
 class Countdown(object):
     player = None
     job_queue = None
+    locales = None
 
-    def __init__(self, player, job_queue):
+    def __init__(self, player, job_queue, locales=None):
         self.player = player
         self.job_queue = job_queue
+        self.locales = locales or []
 
 
-# TODO do_skip() could get executed in another thread (it can be a job), so it looks like it can't use game.translate?
-def do_skip(bot, player, job_queue=None):
+# Game actions change the game state synchronously and return the messages
+# to send, so no inline query can observe a half-applied move. Callers run
+# under the game's lock (UnoUpdateProcessor) and send the messages afterwards.
+
+
+def is_action_allowed(game, player, action):
+    """Whether ``action`` (the base id of an inline result) is a legal move
+    for ``player`` right now.
+
+    Mirrors the options ``reply_to_query`` offers, so a stale result list
+    (cached by the client, or fetched while a move was in flight) cannot act
+    out of turn or repeat a move.
+    """
+    if not game.started or player is not game.current_player:
+        return False
+    if action in c.COLORS:
+        return game.choosing_color
+    if game.choosing_color:
+        return False
+    if action == 'draw':
+        return not player.drew
+    if action == 'pass':
+        return player.drew
+    if action == 'call_bluff':
+        return game.last_card.special == c.DRAW_FOUR and game.draw_counter > 0
+    try:
+        card = c.from_str(action)
+    except ValueError:
+        return False
+    return card in player.playable_cards()
+
+
+def do_skip(player):
+    """Skip the current player of ``player``'s game. Returns the messages."""
     game = player.game
-    chat = game.chat
     skipped_player = game.current_player
-    next_player = game.current_player.next
 
     if skipped_player.waiting_time > 0:
         skipped_player.anti_cheat += 1
         skipped_player.waiting_time -= TIME_REMOVAL_AFTER_SKIP
-        if (skipped_player.waiting_time < 0):
+        if skipped_player.waiting_time < 0:
             skipped_player.waiting_time = 0
 
         try:
@@ -45,102 +110,96 @@ def do_skip(bot, player, job_queue=None):
         except DeckEmptyError:
             pass
 
-        n = skipped_player.waiting_time
-        send_async(bot, chat.id,
-                   text=__("Waiting time to skip this player has "
-                        "been reduced to {time} seconds.\n"
-                        "Next player: {name}", multi=game.translate)
-                   .format(time=n,
-                           name=display_name(next_player.user))
-        )
-        logger.info("{player} was skipped! "
-                    .format(player=display_name(player.user)))
         game.turn()
-        if job_queue:
-            start_player_countdown(bot, game, job_queue)
+        logger.info("%s: %s skipped, %d seconds left", game,
+                    log_name(skipped_player.user), skipped_player.waiting_time)
+        return [__("Waiting time to skip this player has "
+                   "been reduced to {time} seconds.\n"
+                   "Next player: {name}", multi=game.translate)
+                .format(time=skipped_player.waiting_time,
+                        name=display_name(game.current_player.user))]
 
-    else:
-        try:
-            gm.leave_game(skipped_player.user, chat)
-            send_async(bot, chat.id,
-                       text=__("{name1} ran out of time "
-                            "and has been removed from the game!\n"
-                            "Next player: {name2}", multi=game.translate)
-                       .format(name1=display_name(skipped_player.user),
-                               name2=display_name(next_player.user)))
-            logger.info("{player} was skipped! "
-                    .format(player=display_name(player.user)))
-            if job_queue:
-                start_player_countdown(bot, game, job_queue)
+    try:
+        gm.leave_game(skipped_player.user, game.chat, thread_id=game.thread_id)
+    except NotEnoughPlayersError:
+        end_game(game, f"{log_name(skipped_player.user)} ran out of time")
+        return [__("{name} ran out of time "
+                   "and has been removed from the game!\n"
+                   "The game ended.", multi=game.translate)
+                .format(name=display_name(skipped_player.user))]
 
-        except NotEnoughPlayersError:
-            send_async(bot, chat.id,
-                       text=__("{name} ran out of time "
-                               "and has been removed from the game!\n"
-                               "The game ended.", multi=game.translate)
-                       .format(name=display_name(skipped_player.user)))
-
-            gm.end_game(chat, skipped_player.user)
-
+    logger.info("%s: %s ran out of time and was removed", game,
+                log_name(skipped_player.user))
+    return [__("{name1} ran out of time "
+               "and has been removed from the game!\n"
+               "Next player: {name2}", multi=game.translate)
+            .format(name1=display_name(skipped_player.user),
+                    name2=display_name(game.current_player.user))]
 
 
-def do_play_card(bot, player, result_id):
-    """Plays the selected card and sends an update to the group if needed"""
-    card = c.from_str(result_id)
+def do_play_card(player, card_id):
+    """Play the selected card. Returns the messages to send."""
+    card = c.from_str(card_id)
     player.play(card)
     game = player.game
-    chat = game.chat
     user = player.user
+    messages = []
 
-    us = UserSetting.get(id=user.id)
-    if not us:
-        us = UserSetting(id=user.id)
-
-    if us.stats:
-        us.cards_played += 1
-
-    if game.choosing_color:
-        send_async(bot, chat.id, text=__("Please choose a color", multi=game.translate))
-
-    if len(player.cards) == 1:
-        send_async(bot, chat.id, text="UNO!")
-
-    if len(player.cards) == 0:
-        send_async(bot, chat.id,
-                   text=__("{name} won!", multi=game.translate)
-                   .format(name=user.first_name))
+    with db_session:
+        us = UserSetting.get(id=user.id)
+        if not us:
+            us = UserSetting(id=user.id)
 
         if us.stats:
-            us.games_played += 1
+            us.cards_played += 1
 
-            if game.players_won == 0:
-                us.first_places += 1
+    if game.choosing_color:
+        messages.append(__("Please choose a color", multi=game.translate))
+
+    if len(player.cards) == 1:
+        messages.append("UNO!")
+
+    if len(player.cards) == 0:
+        messages.append(__("{name} won!", multi=game.translate)
+                        .format(name=user.first_name))
+
+        with db_session:
+            us = UserSetting.get(id=user.id)
+            if us and us.stats:
+                us.games_played += 1
+
+                if game.players_won == 0:
+                    us.first_places += 1
 
         game.players_won += 1
+        logger.info("%s: %s finished in place %d", game, log_name(user),
+                    game.players_won)
 
         try:
-            gm.leave_game(user, chat)
+            gm.leave_game(user, game.chat, thread_id=game.thread_id)
         except NotEnoughPlayersError:
-            send_async(bot, chat.id,
-                       text=__("Game ended!", multi=game.translate))
+            messages.append(__("Game ended!", multi=game.translate))
 
-            us2 = UserSetting.get(id=game.current_player.user.id)
-            if us2 and us2.stats:
-                us2.games_played += 1
+            with db_session:
+                us2 = UserSetting.get(id=game.current_player.user.id)
+                if us2 and us2.stats:
+                    us2.games_played += 1
 
-            gm.end_game(chat, user)
+            end_game(game, "one player left")
+
+    return messages
 
 
-def do_draw(bot, player):
-    """Does the drawing"""
+def do_draw(player):
+    """Draw for the player. Returns the messages to send."""
     game = player.game
     draw_counter_before = game.draw_counter
+    messages = []
 
     try:
         player.draw()
     except DeckEmptyError:
-        send_async(bot, player.game.chat.id,
-                   text=__("There are no more cards in the deck.",
+        messages.append(__("There are no more cards in the deck.",
                            multi=game.translate))
 
     if (game.last_card.value == c.DRAW_TWO or
@@ -148,43 +207,42 @@ def do_draw(bot, player):
             draw_counter_before > 0:
         game.turn()
 
+    return messages
 
-def do_call_bluff(bot, player):
-    """Handles the bluff calling"""
+
+def do_call_bluff(player):
+    """Resolve a bluff call against the previous player. Returns the messages."""
     game = player.game
-    chat = game.chat
+    messages = []
 
     if player.prev.bluffing:
-        send_async(bot, chat.id,
-                   text=__("Bluff called! Giving 4 cards to {name}",
+        messages.append(__("Bluff called! Giving 4 cards to {name}",
                            multi=game.translate)
-                   .format(name=player.prev.user.first_name))
+                        .format(name=player.prev.user.first_name))
 
         try:
             player.prev.draw()
         except DeckEmptyError:
-            send_async(bot, player.game.chat.id,
-                       text=__("There are no more cards in the deck.",
+            messages.append(__("There are no more cards in the deck.",
                                multi=game.translate))
 
     else:
         game.draw_counter += 2
-        send_async(bot, chat.id,
-                   text=__("{name1} didn't bluff! Giving 6 cards to {name2}",
+        messages.append(__("{name1} didn't bluff! Giving 6 cards to {name2}",
                            multi=game.translate)
-                   .format(name1=player.prev.user.first_name,
-                           name2=player.user.first_name))
+                        .format(name1=player.prev.user.first_name,
+                                name2=player.user.first_name))
         try:
             player.draw()
         except DeckEmptyError:
-            send_async(bot, player.game.chat.id,
-                       text=__("There are no more cards in the deck.",
+            messages.append(__("There are no more cards in the deck.",
                                multi=game.translate))
 
     game.turn()
+    return messages
 
 
-def start_player_countdown(bot, game, job_queue):
+def start_player_countdown(game, job_queue):
     player = game.current_player
     time = player.waiting_time
 
@@ -198,21 +256,40 @@ def start_player_countdown(bot, game, job_queue):
             except JobLookupError:
                 pass
 
+        # The skip message is translated for the game's players, whoever
+        # armed the timer.
         job = job_queue.run_once(
-            #lambda x,y: do_skip(bot, player),
             skip_job,
             time,
-            context=Countdown(player, job_queue)
+            data=Countdown(player, job_queue, game_locale_stack(game))
         )
 
-        logger.info("Started countdown for player: {player}. {time} seconds."
-                    .format(player=display_name(player.user), time=time))
+        logger.debug("%s: %s has %d seconds", game, log_name(player.user),
+                     time)
         player.game.job = job
 
 
-def skip_job(context: CallbackContext):
-    player = context.job.context.player
+async def skip_job(context: ContextTypes.DEFAULT_TYPE):
+    """Job-queue callback fired when a player's turn timer elapses.
+
+    Runs outside the update flow, so it takes the game's lock itself.
+    """
+    player = context.job.data.player
     game = player.game
-    if game_is_running(game):
-        job_queue = context.job.context.job_queue
-        do_skip(context.bot, player, job_queue)
+    job_queue = context.job.data.job_queue
+
+    # Late import to avoid an import cycle at module load.
+    from shared_vars import update_processor
+    async with update_processor.serialized((game.chat.id, game.thread_id)):
+        # The timer is stale if the game ended, a newer timer replaced it,
+        # or the turn already passed while this job waited for the lock.
+        if (not game_is_running(game) or context.job != game.job
+                or game.current_player is not player):
+            return
+        with locale_stack(context.job.data.locales):
+            messages = do_skip(player)
+            if game_is_running(game):
+                start_player_countdown(game, job_queue)
+            for text in messages:
+                await send_async(context.bot, game.chat.id, text=text,
+                                 message_thread_id=game.thread_id)

@@ -18,105 +18,80 @@
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 
-import logging
+from apscheduler.jobstores.base import JobLookupError
 
 from game import Game
 from player import Player
-from errors import (AlreadyJoinedError, LobbyClosedError, NoGameInChatError,
-                    NotEnoughPlayersError)
-from promotions import send_promotion_async
+from errors import (AlreadyJoinedError, DeckEmptyError, GameAlreadyRunningError,
+                    LobbyClosedError, NoGameInChatError, NotEnoughPlayersError)
+
 
 class GameManager(object):
-    """ Manages all running games by using a confusing amount of dicts """
+    """Owns all running games.
+
+    Each ``(chat_id, thread_id)`` hosts at most one game. Every lookup takes an
+    explicit ``thread_id``; there is no cross-topic fallback. Concurrency is
+    handled by :class:`uno_update_processor.UnoUpdateProcessor`, not here,
+    and nothing in here sends messages.
+    """
 
     def __init__(self):
-        self.chatid_games = dict()
-        self.userid_players = dict()
-        self.userid_current = dict()
-        self.remind_dict = dict()
+        self.chatid_games = dict()        # chat_id -> {thread_id: Game}
+        self.games_by_id = dict()         # game.id -> Game
+        self.userid_players = dict()      # user_id -> [Player]
+        self.userid_current = dict()      # user_id -> Player
+        self.remind_dict = dict()         # chat_id -> {user_id}
 
-        self.logger = logging.getLogger(__name__)
+    def new_game(self, chat, thread_id=None):
+        """Create a new game in this chat/topic. Singleton per (chat, topic)."""
+        existing = self.game_for_chat_topic(chat.id, thread_id)
+        if existing is not None and existing.players:
+            raise GameAlreadyRunningError()
 
-    def new_game(self, chat):
-        """
-        Create a new game in this chat
-        """
-        chat_id = chat.id
+        if existing is not None:
+            # An empty stale lobby: drop it before replacing.
+            self._forget_game(existing)
 
-        self.logger.debug("Creating new game in chat " + str(chat_id))
         game = Game(chat)
+        game.thread_id = thread_id
 
-        if chat_id not in self.chatid_games:
-            self.chatid_games[chat_id] = list()
-
-        # remove old games
-        for g in list(self.chatid_games[chat_id]):
-            if not g.players:
-                self.chatid_games[chat_id].remove(g)
-
-        self.chatid_games[chat_id].append(game)
+        self.chatid_games.setdefault(chat.id, dict())[thread_id] = game
+        self.games_by_id[game.id] = game
         return game
 
-    def join_game(self, user, chat):
-        """ Create a player from the Telegram user and add it to the game """
-        self.logger.info("Joining game with id " + str(chat.id))
-
-        try:
-            game = self.chatid_games[chat.id][-1]
-        except (KeyError, IndexError):
+    def join_game(self, user, chat, thread_id=None):
+        """Add a player to the game in this ``(chat, thread_id)``."""
+        game = self.game_for_chat_topic(chat.id, thread_id)
+        if game is None:
             raise NoGameInChatError()
 
         if not game.open:
             raise LobbyClosedError()
 
-        if user.id not in self.userid_players:
-            self.userid_players[user.id] = list()
-
-        players = self.userid_players[user.id]
-
-        # Don not re-add a player and remove the player from previous games in
-        # this chat, if he is in one of them
-        for player in players:
-            if player in game.players:
-                raise AlreadyJoinedError()
-
-        try:
-            self.leave_game(user, chat)
-        except NoGameInChatError:
-            pass
-        except NotEnoughPlayersError:
-            self.end_game(chat, user)
-
-            if user.id not in self.userid_players:
-                self.userid_players[user.id] = list()
-
-            players = self.userid_players[user.id]
+        if self.player_for_user_in_chat(user, chat, thread_id=thread_id):
+            raise AlreadyJoinedError()
 
         player = Player(game, user)
         if game.started:
-            player.draw_first_hand()
+            try:
+                player.draw_first_hand()
+            except DeckEmptyError:
+                player.leave()
+                raise
 
-        players.append(player)
+        self.userid_players.setdefault(user.id, list()).append(player)
         self.userid_current[user.id] = player
 
-    def leave_game(self, user, chat):
-        """ Remove a player from its current game """
+    def leave_game(self, user, chat, thread_id=None):
+        """Remove a player from the game in this ``(chat, thread_id)``.
 
-        player = self.player_for_user_in_chat(user, chat)
-        players = self.userid_players.get(user.id, list())
-
-        if not player:
-            games = self.chatid_games[chat.id]
-            for g in games:
-                for p in g.players:
-                    if p.user.id == user.id:
-                        if p == g.current_player:
-                            g.turn()
-
-                        p.leave()
-                        return
-
-            raise NoGameInChatError
+        Raises :class:`NoGameInChatError` if the user is not playing in that
+        topic and :class:`NotEnoughPlayersError` if the game could not go on
+        without them (the caller decides whether to end it).
+        """
+        player = self.player_for_user_in_chat(user, chat, thread_id=thread_id)
+        if player is None:
+            raise NoGameInChatError()
 
         game = player.game
 
@@ -127,65 +102,111 @@ class GameManager(object):
             game.turn()
 
         player.leave()
-        players.remove(player)
+        self._drop_player(player)
 
-        # If this is the selected game, switch to another
-        if self.userid_current.get(user.id, None) is player:
-            if players:
-                self.userid_current[user.id] = players[0]
-            else:
-                del self.userid_current[user.id]
-                del self.userid_players[user.id]
+    def end_game(self, game):
+        """End ``game``: forget it and drop its players from the user indexes.
 
-    def end_game(self, chat, user):
-        """
-        End a game
-        """
+        Safe to call for a game that has already ended."""
+        for player in game.players:
+            self._drop_player(player)
 
-        self.logger.info("Game in chat " + str(chat.id) + " ended")
-        send_promotion_async(chat, chance=0.15)
-
-        # Find the correct game instance to end
-        player = self.player_for_user_in_chat(user, chat)
-
-        if not player:
-            raise NoGameInChatError
-
-        game = player.game
-
-        # Clear game
-        for player_in_game in game.players:
-            this_users_players = \
-                self.userid_players.get(player_in_game.user.id, list())
-
+        if game.job is not None:
             try:
-                this_users_players.remove(player_in_game)
-            except ValueError:
-                pass
+                game.job.schedule_removal()
+            except JobLookupError:
+                pass  # already fired
+            game.job = None
 
-            if this_users_players:
-                try:
-                    self.userid_current[player_in_game.user.id] = this_users_players[0]
-                except KeyError:
-                    pass
-            else:
-                try:
-                    del self.userid_players[player_in_game.user.id]
-                except KeyError:
-                    pass
+        self._forget_game(game)
 
-                try:
-                    del self.userid_current[player_in_game.user.id]
-                except KeyError:
-                    pass
+    def move_chat(self, old_chat_id, new_chat):
+        """Move the games and /notify_me list of a group that became the
+        supergroup ``new_chat``.
 
-        self.chatid_games[chat.id].remove(game)
-        if not self.chatid_games[chat.id]:
-            del self.chatid_games[chat.id]
+        Returns the games that could not move because the supergroup already
+        has a game in their topic. They stay under the old id for the caller
+        to end."""
+        stuck = []
+        for game in self.games_in_chat(old_chat_id):
+            if self.game_for_chat_topic(new_chat.id, game.thread_id) is not None:
+                stuck.append(game)
+                continue
+            self._forget_game(game)
+            game.chat = new_chat
+            self.chatid_games.setdefault(new_chat.id, dict())[game.thread_id] = game
+            self.games_by_id[game.id] = game
 
-    def player_for_user_in_chat(self, user, chat):
-        players = self.userid_players.get(user.id, list())
-        for player in players:
-            if player.game.chat.id == chat.id:
+        reminders = self.remind_dict.pop(old_chat_id, None)
+        if reminders:
+            self.remind_dict.setdefault(new_chat.id, set()).update(reminders)
+        return stuck
+
+    def game_for_chat_topic(self, chat_id, thread_id):
+        """Return the active Game for ``(chat_id, thread_id)`` or ``None``."""
+        return self.chatid_games.get(chat_id, dict()).get(thread_id)
+
+    def games_in_chat(self, chat_id):
+        """Return every active game in ``chat_id``, one per topic."""
+        return list(self.chatid_games.get(chat_id, dict()).values())
+
+    def game_by_id(self, game_id):
+        """Return the active Game with the given ``game.id`` or ``None``."""
+        return self.games_by_id.get(game_id)
+
+    def player_for_query(self, user_id, query):
+        """Return the ``Player`` an inline query is for, or ``None``.
+
+        The "Make your choice!" button puts the game id in the query. Any
+        other query, or the id of a game the user is not in, means the
+        user's current game.
+        """
+        game = self.games_by_id.get(query.strip())
+        if game is not None:
+            for player in game.players:
+                if player.user.id == user_id:
+                    return player
+        return self.userid_current.get(user_id)
+
+    def player_for_user_in_chat(self, user, chat, thread_id=None):
+        """Return the ``Player`` for ``user`` in the ``(chat, thread_id)`` game.
+
+        Returns ``None`` if the user is not in that specific game, even if
+        they are playing in a different topic of the same chat.
+        """
+        game = self.game_for_chat_topic(chat.id, thread_id)
+        if game is None:
+            return None
+        for player in game.players:
+            if player.user.id == user.id:
                 return player
         return None
+
+    # -- internal helpers -------------------------------------------------
+
+    def _drop_player(self, player):
+        """Remove ``player`` from the per-user indexes."""
+        user_id = player.user.id
+        players = self.userid_players.get(user_id, list())
+        try:
+            players.remove(player)
+        except ValueError:
+            pass
+
+        if self.userid_current.get(user_id) is player:
+            if players:
+                self.userid_current[user_id] = players[0]
+            else:
+                self.userid_current.pop(user_id, None)
+
+        if not players:
+            self.userid_players.pop(user_id, None)
+
+    def _forget_game(self, game):
+        """Drop a game from the game indexes."""
+        topics = self.chatid_games.get(game.chat.id)
+        if topics is not None and topics.get(game.thread_id) is game:
+            del topics[game.thread_id]
+            if not topics:
+                del self.chatid_games[game.chat.id]
+        self.games_by_id.pop(game.id, None)
