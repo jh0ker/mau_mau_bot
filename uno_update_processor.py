@@ -78,8 +78,9 @@ class UnoUpdateProcessor(BaseUpdateProcessor):
     never runs alongside later work for the same game.
     """
 
-    def __init__(self, max_concurrent_updates: int,
-                 game_resolver: Optional[GameResolver] = None):
+    def __init__(
+        self, max_concurrent_updates: int, game_resolver: Optional[GameResolver] = None
+    ):
         super().__init__(max_concurrent_updates=max_concurrent_updates)
         self._locks: dict[GameKey, _KeyLock] = {}
         self._game_resolver = game_resolver
@@ -140,8 +141,9 @@ class UnoUpdateProcessor(BaseUpdateProcessor):
 
         return None
 
-    async def do_process_update(self, update: Update,
-                                coroutine: Awaitable[None]) -> None:
+    async def do_process_update(
+        self, update: Update, coroutine: Awaitable[None]
+    ) -> None:
         # Runs inside the base class's concurrency slot, so an update waiting
         # for a busy chat holds a slot while it waits. max_concurrent_updates
         # is set generously for that reason (shared_vars.py).

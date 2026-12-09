@@ -18,8 +18,13 @@
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 
-from result_id import (PSEUDO_GAME_ID, encode_result_id, decode_result_id,
-                       encode_results_list, DecodedResult)
+from result_id import (
+    PSEUDO_GAME_ID,
+    encode_result_id,
+    decode_result_id,
+    encode_results_list,
+    DecodedResult,
+)
 
 
 class TestEncode:

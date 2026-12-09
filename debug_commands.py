@@ -37,15 +37,20 @@ from utils import display_name, log_name, send_async
 
 logger = logging.getLogger(__name__)
 
-DRAW_USAGE = ("Usage: /debug_draw N to draw N cards, or /debug_draw max "
-              "to take every card but one from the deck.")
-HAND_USAGE = ("Usage: /debug_hand r_7 b_skip g_reverse y_draw colorchooser "
-              "draw_four")
+DRAW_USAGE = (
+    "Usage: /debug_draw N to draw N cards, or /debug_draw max "
+    "to take every card but one from the deck."
+)
+HAND_USAGE = "Usage: /debug_hand r_7 b_skip g_reverse y_draw colorchooser draw_four"
 
 
 async def _reply(update, context, text):
-    await send_async(context.bot, update.message.chat.id, text=text,
-                     message_thread_id=topic_id(update.message))
+    await send_async(
+        context.bot,
+        update.message.chat.id,
+        text=text,
+        message_thread_id=topic_id(update.message),
+    )
 
 
 def _parse_card(name):
@@ -75,11 +80,14 @@ def draw(player, args):
             drawn += 1
     except DeckEmptyError:
         pass
-    logger.info("%s: debug: %s drew %d cards",
-                player.game, log_name(player.user), drawn)
-    return (f"Debug: {display_name(player.user)} drew {drawn} cards and holds "
-            f"{len(player.cards)}. {len(player.game.deck.cards)} left in the "
-            f"deck.")
+    logger.info(
+        "%s: debug: %s drew %d cards", player.game, log_name(player.user), drawn
+    )
+    return (
+        f"Debug: {display_name(player.user)} drew {drawn} cards and holds "
+        f"{len(player.cards)}. {len(player.game.deck.cards)} left in the "
+        f"deck."
+    )
 
 
 def hand(player, args):
@@ -93,18 +101,26 @@ def hand(player, args):
     for card in player.cards:
         player.game.deck.dismiss(card)
     player.cards = cards
-    logger.info("%s: debug: %s set their hand to %s",
-                player.game, log_name(player.user), ' '.join(args))
-    return (f"Debug: {display_name(player.user)} now holds "
-            + ', '.join(repr(card) for card in cards) + '.')
+    logger.info(
+        "%s: debug: %s set their hand to %s",
+        player.game,
+        log_name(player.user),
+        ' '.join(args),
+    )
+    return (
+        f"Debug: {display_name(player.user)} now holds "
+        + ', '.join(repr(card) for card in cards)
+        + '.'
+    )
 
 
 async def _run(update, context, action, usage):
     """Run ``action`` for the sender's player in this topic's running game
     and reply with its result, or with ``usage`` for bad arguments."""
     message = update.message
-    player = gm.player_for_user_in_chat(message.from_user, message.chat,
-                                        thread_id=topic_id(message))
+    player = gm.player_for_user_in_chat(
+        message.from_user, message.chat, thread_id=topic_id(message)
+    )
     if player is None:
         await _reply(update, context, "You are not in a game here.")
         return

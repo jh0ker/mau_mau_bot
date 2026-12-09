@@ -35,10 +35,12 @@ async def show_settings(update: Update, context: ContextTypes.DEFAULT_TYPE):
     chat = update.message.chat
 
     if update.message.chat.type != 'private':
-        await send_async(context.bot, chat.id,
-                   text=_("Please edit your settings in a private chat with "
-                          "the bot."),
-                   message_thread_id=topic_id(update.message))
+        await send_async(
+            context.bot,
+            chat.id,
+            text=_("Please edit your settings in a private chat with the bot."),
+            message_thread_id=topic_id(update.message),
+        )
         return
 
     with db_session:
@@ -53,10 +55,13 @@ async def show_settings(update: Update, context: ContextTypes.DEFAULT_TYPE):
             stats = '❌' + ' ' + _("Delete all statistics")
 
     kb = [[stats], ['🌍' + ' ' + _("Language")]]
-    await send_async(context.bot, chat.id, text='🔧' + ' ' + _("Settings"),
-               reply_markup=ReplyKeyboardMarkup(keyboard=kb,
-                                                one_time_keyboard=True),
-                   message_thread_id=topic_id(update.message))
+    await send_async(
+        context.bot,
+        chat.id,
+        text='🔧' + ' ' + _("Settings"),
+        reply_markup=ReplyKeyboardMarkup(keyboard=kb, one_time_keyboard=True),
+        message_thread_id=topic_id(update.message),
+    )
 
 
 @user_locale
@@ -69,17 +74,25 @@ async def kb_select(update: Update, context: ContextTypes.DEFAULT_TYPE):
         with db_session:
             us = UserSetting.get(id=user.id) or UserSetting(id=user.id)
             us.stats = True
-        await send_async(context.bot, chat.id, text=_("Enabled statistics!"),
-                   message_thread_id=topic_id(update.message))
+        await send_async(
+            context.bot,
+            chat.id,
+            text=_("Enabled statistics!"),
+            message_thread_id=topic_id(update.message),
+        )
 
     elif option == '🌍':
-        kb = [[locale + ' - ' + descr]
-              for locale, descr
-              in sorted(available_locales.items())]
-        await send_async(context.bot, chat.id, text=_("Select locale"),
-                   reply_markup=ReplyKeyboardMarkup(keyboard=kb,
-                                                    one_time_keyboard=True),
-                   message_thread_id=topic_id(update.message))
+        kb = [
+            [locale + ' - ' + descr]
+            for locale, descr in sorted(available_locales.items())
+        ]
+        await send_async(
+            context.bot,
+            chat.id,
+            text=_("Select locale"),
+            reply_markup=ReplyKeyboardMarkup(keyboard=kb, one_time_keyboard=True),
+            message_thread_id=topic_id(update.message),
+        )
 
     elif option == '❌':
         with db_session:
@@ -88,8 +101,12 @@ async def kb_select(update: Update, context: ContextTypes.DEFAULT_TYPE):
             us.first_places = 0
             us.games_played = 0
             us.cards_played = 0
-        await send_async(context.bot, chat.id, text=_("Deleted and disabled statistics!"),
-                   message_thread_id=topic_id(update.message))
+        await send_async(
+            context.bot,
+            chat.id,
+            text=_("Deleted and disabled statistics!"),
+            message_thread_id=topic_id(update.message),
+        )
 
 
 @user_locale
@@ -104,15 +121,23 @@ async def locale_select(update: Update, context: ContextTypes.DEFAULT_TYPE):
             us.lang = option
         user_locale_code.cache_clear()
         _.push(option)
-        await send_async(context.bot, chat.id, text=_("Set locale!"),
-                   message_thread_id=topic_id(update.message))
+        await send_async(
+            context.bot,
+            chat.id,
+            text=_("Set locale!"),
+            message_thread_id=topic_id(update.message),
+        )
         _.pop()
+
 
 def register():
     new_msg = filters.UpdateType.MESSAGE
     application.add_handler(CommandHandler('settings', show_settings, new_msg))
-    application.add_handler(MessageHandler(
-        new_msg & filters.Regex('^([' + '📊' + '🌍' + '❌' + ']) .+$'),
-        kb_select))
-    application.add_handler(MessageHandler(
-        new_msg & filters.Regex(r'^(\w\w_\w\w) - .*'), locale_select))
+    application.add_handler(
+        MessageHandler(
+            new_msg & filters.Regex('^([' + '📊' + '🌍' + '❌' + ']) .+$'), kb_select
+        )
+    )
+    application.add_handler(
+        MessageHandler(new_msg & filters.Regex(r'^(\w\w_\w\w) - .*'), locale_select)
+    )

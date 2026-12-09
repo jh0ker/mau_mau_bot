@@ -79,7 +79,7 @@ def rss_mib():
     try:
         with open('/proc/self/statm') as statm:
             pages = int(statm.read().split()[1])
-    except (OSError, ValueError, IndexError):
+    except OSError, ValueError, IndexError:
         return None
     return pages * os.sysconf('SC_PAGE_SIZE') / 2**20
 
@@ -94,12 +94,20 @@ def report(lags, seconds, cpu_seconds):
         "%d updates in %.0f s (%.1f/s)%s | loop lag mean %.0f ms, max %.0f ms"
         " | CPU %.0f%% | GC %d runs, %.0f ms total, max %.0f ms"
         " | %d games, %d players | RSS %s",
-        total, seconds, total / seconds if seconds else 0.0,
-        f': {kinds}' if kinds else '', mean_lag * 1000, max_lag * 1000,
+        total,
+        seconds,
+        total / seconds if seconds else 0.0,
+        f': {kinds}' if kinds else '',
+        mean_lag * 1000,
+        max_lag * 1000,
         cpu_seconds / seconds * 100 if seconds else 0.0,
-        gc_stats['runs'], gc_stats['total'] * 1000, gc_stats['max'] * 1000,
-        len(gm.games_by_id), len(gm.userid_current),
-        f'{rss:.0f} MiB' if rss is not None else 'n/a')
+        gc_stats['runs'],
+        gc_stats['total'] * 1000,
+        gc_stats['max'] * 1000,
+        len(gm.games_by_id),
+        len(gm.userid_current),
+        f'{rss:.0f} MiB' if rss is not None else 'n/a',
+    )
     update_counts.clear()
     gc_stats.update(runs=0, total=0.0, max=0.0)
 

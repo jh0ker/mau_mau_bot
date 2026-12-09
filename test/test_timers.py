@@ -73,18 +73,30 @@ class FakeJobQueue:
 
 
 def _context(fake_bot=None, job=None):
-    return SimpleNamespace(bot=fake_bot or FakeBot(), job_queue=FakeJobQueue(),
-                           job=job, args=[])
+    return SimpleNamespace(
+        bot=fake_bot or FakeBot(), job_queue=FakeJobQueue(), job=job, args=[]
+    )
 
 
 def _message_update(user):
-    msg = SimpleNamespace(chat=CHAT, from_user=user, message_id=1,
-                          message_thread_id=None, is_topic_message=False,
-                          left_chat_member=None, reply_to_message=None)
-    return SimpleNamespace(message=msg, effective_message=msg,
-                           effective_chat=CHAT, effective_user=user,
-                           callback_query=None, chosen_inline_result=None,
-                           inline_query=None)
+    msg = SimpleNamespace(
+        chat=CHAT,
+        from_user=user,
+        message_id=1,
+        message_thread_id=None,
+        is_topic_message=False,
+        left_chat_member=None,
+        reply_to_message=None,
+    )
+    return SimpleNamespace(
+        message=msg,
+        effective_message=msg,
+        effective_chat=CHAT,
+        effective_user=user,
+        callback_query=None,
+        chosen_inline_result=None,
+        inline_query=None,
+    )
 
 
 def _user(user_id):
@@ -93,12 +105,20 @@ def _user(user_id):
 
 @pytest.fixture(autouse=True)
 def clean_game_manager():
-    for index in (gm.chatid_games, gm.games_by_id, gm.userid_players,
-                  gm.userid_current):
+    for index in (
+        gm.chatid_games,
+        gm.games_by_id,
+        gm.userid_players,
+        gm.userid_current,
+    ):
         index.clear()
     yield
-    for index in (gm.chatid_games, gm.games_by_id, gm.userid_players,
-                  gm.userid_current):
+    for index in (
+        gm.chatid_games,
+        gm.games_by_id,
+        gm.userid_players,
+        gm.userid_current,
+    ):
         index.clear()
 
 
@@ -164,6 +184,7 @@ async def test_live_timer_skips_the_current_player_and_rearms():
 
 def test_timer_carries_the_locales_of_the_game_not_the_caller():
     from internationalization import locale_stack
+
     game = _fast_game(_user(1), _user(2), _user(3))
     queue = FakeJobQueue()
 
@@ -223,8 +244,7 @@ async def test_leave_rearms_the_timer_only_for_the_current_player():
     await bot.leave_game(_message_update(current), context)
     assert len(context.job_queue.scheduled) == 1
 
-    bystander = next(p.user for p in game.players
-                     if p is not game.current_player)
+    bystander = next(p.user for p in game.players if p is not game.current_player)
     context = _context()
     await bot.leave_game(_message_update(bystander), context)
     assert context.job_queue.scheduled == []

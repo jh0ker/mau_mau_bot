@@ -22,8 +22,14 @@ from apscheduler.jobstores.base import JobLookupError
 
 from game import Game
 from player import Player
-from errors import (AlreadyJoinedError, DeckEmptyError, GameAlreadyRunningError,
-                    LobbyClosedError, NoGameInChatError, NotEnoughPlayersError)
+from errors import (
+    AlreadyJoinedError,
+    DeckEmptyError,
+    GameAlreadyRunningError,
+    LobbyClosedError,
+    NoGameInChatError,
+    NotEnoughPlayersError,
+)
 
 
 class GameManager(object):
@@ -36,11 +42,11 @@ class GameManager(object):
     """
 
     def __init__(self):
-        self.chatid_games = dict()        # chat_id -> {thread_id: Game}
-        self.games_by_id = dict()         # game.id -> Game
-        self.userid_players = dict()      # user_id -> [Player]
-        self.userid_current = dict()      # user_id -> Player
-        self.remind_dict = dict()         # chat_id -> {user_id}
+        self.chatid_games = dict()  # chat_id -> {thread_id: Game}
+        self.games_by_id = dict()  # game.id -> Game
+        self.userid_players = dict()  # user_id -> [Player]
+        self.userid_current = dict()  # user_id -> Player
+        self.remind_dict = dict()  # chat_id -> {user_id}
 
     def new_game(self, chat, thread_id=None):
         """Create a new game in this chat/topic. Singleton per (chat, topic)."""

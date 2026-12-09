@@ -40,4 +40,5 @@ class DeckEmptyError(Exception):
 
 class GameAlreadyRunningError(Exception):
     """Raised when /new is invoked in a (chat, topic) that already hosts a game."""
+
     pass

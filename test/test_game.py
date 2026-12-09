@@ -34,7 +34,8 @@ def test_first_card_is_not_also_in_the_discard_pile(mode, size):
     players = [Player(game, User(i, f'u{i}', is_bot=False)) for i in (1, 2)]
     # Special cards on top, so the first-card search discards some.
     game.deck.shuffle = lambda: game.deck.cards.sort(
-        key=lambda card: bool(card.special))
+        key=lambda card: bool(card.special)
+    )
 
     game.start()
     for player in players:
@@ -43,7 +44,11 @@ def test_first_card_is_not_also_in_the_discard_pile(mode, size):
     assert not game.last_card.special
     assert game.deck.graveyard
     assert all(card.special for card in game.deck.graveyard)
-    cards = (game.deck.cards + game.deck.graveyard + [game.last_card]
-             + [card for player in players for card in player.cards])
+    cards = (
+        game.deck.cards
+        + game.deck.graveyard
+        + [game.last_card]
+        + [card for player in players for card in player.cards]
+    )
     assert len(cards) == size
     assert len({id(card) for card in cards}) == size

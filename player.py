@@ -140,8 +140,9 @@ class Player(object):
         After drawing, only the drawn card counts."""
         last = self.game.last_card
         cards = self.cards[-1:] if self.drew else self.cards
-        return any(self._card_playable(card) and card.color == last.color
-                   for card in cards)
+        return any(
+            self._card_playable(card) and card.color == last.color for card in cards
+        )
 
     def playable_cards(self):
         """Returns a list of the cards this player can play right now.
@@ -165,16 +166,19 @@ class Player(object):
         is_playable = True
         last = self.game.last_card
 
-        if (card.color != last.color and card.value != last.value and
-                not card.special):
+        if card.color != last.color and card.value != last.value and not card.special:
             is_playable = False
-        elif last.value == c.DRAW_TWO and not \
-                card.value == c.DRAW_TWO and self.game.draw_counter:
+        elif (
+            last.value == c.DRAW_TWO
+            and not card.value == c.DRAW_TWO
+            and self.game.draw_counter
+        ):
             is_playable = False
         elif last.special == c.DRAW_FOUR and self.game.draw_counter:
             is_playable = False
-        elif (last.special == c.CHOOSE or last.special == c.DRAW_FOUR) and \
-                (card.special == c.CHOOSE or card.special == c.DRAW_FOUR):
+        elif (last.special == c.CHOOSE or last.special == c.DRAW_FOUR) and (
+            card.special == c.CHOOSE or card.special == c.DRAW_FOUR
+        ):
             is_playable = False
         elif not last.color:
             is_playable = False

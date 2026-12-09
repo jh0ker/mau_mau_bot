@@ -35,8 +35,10 @@ async def test_safe_call_logs_telegram_error_as_one_line(caplog):
     [record] = caplog.records
     assert record.levelno == logging.WARNING
     assert record.exc_info is None
-    assert record.getMessage() == \
-        "send_message to chat 42 failed: bot was blocked by the user"
+    assert (
+        record.getMessage()
+        == "send_message to chat 42 failed: bot was blocked by the user"
+    )
 
 
 @pytest.mark.asyncio
@@ -54,14 +56,21 @@ async def test_safe_call_logs_other_errors_with_traceback(caplog):
 
 @pytest.mark.asyncio
 async def test_error_handler_names_chat_topic_and_user(caplog):
-    message = Message(1, datetime.now(), Chat(-100, 'supergroup'),
-                      from_user=User(7, 'u', is_bot=False),
-                      is_topic_message=True, message_thread_id=5)
+    message = Message(
+        1,
+        datetime.now(),
+        Chat(-100, 'supergroup'),
+        from_user=User(7, 'u', is_bot=False),
+        is_topic_message=True,
+        message_thread_id=5,
+    )
     update = Update(1, message=message)
 
     with caplog.at_level(logging.ERROR, logger='utils'):
         await error(update, _FakeContext(ValueError("boom")))
 
     [record] = caplog.records
-    assert record.getMessage() == \
-        "Unhandled exception in update handler (chat -100, topic 5, user 7)"
+    assert (
+        record.getMessage()
+        == "Unhandled exception in update handler (chat -100, topic 5, user 7)"
+    )

@@ -35,5 +35,6 @@ ALLOWED_UPDATES = [
 
 
 def start_bot(application):
-    application.run_polling(drop_pending_updates=DROP_PENDING_UPDATES,
-                            allowed_updates=ALLOWED_UPDATES)
+    application.run_polling(
+        drop_pending_updates=DROP_PENDING_UPDATES, allowed_updates=ALLOWED_UPDATES
+    )

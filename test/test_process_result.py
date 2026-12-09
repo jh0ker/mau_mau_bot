@@ -44,8 +44,9 @@ class FakeBot:
         self.sent.append(text)
         await asyncio.sleep(0)
 
-    async def answer_inline_query(self, inline_query_id, results,
-                                  current_offset=None, **kwargs):
+    async def answer_inline_query(
+        self, inline_query_id, results, current_offset=None, **kwargs
+    ):
         self.answered.append(results)
         self.offsets.append(current_offset)
 
@@ -71,16 +72,27 @@ def _context():
 def _chosen(user, result_id):
     return SimpleNamespace(
         chosen_inline_result=SimpleNamespace(from_user=user, result_id=result_id),
-        effective_user=user, effective_chat=None, effective_message=None,
-        message=None, callback_query=None, inline_query=None)
+        effective_user=user,
+        effective_chat=None,
+        effective_message=None,
+        message=None,
+        callback_query=None,
+        inline_query=None,
+    )
 
 
 def _inline_query(user, query='', offset=''):
     return SimpleNamespace(
-        inline_query=SimpleNamespace(from_user=user, id='q1', query=query,
-                                     offset=offset),
-        effective_user=user, effective_chat=None, effective_message=None,
-        message=None, callback_query=None, chosen_inline_result=None)
+        inline_query=SimpleNamespace(
+            from_user=user, id='q1', query=query, offset=offset
+        ),
+        effective_user=user,
+        effective_chat=None,
+        effective_message=None,
+        message=None,
+        callback_query=None,
+        chosen_inline_result=None,
+    )
 
 
 def _result(player, base_id):
@@ -90,8 +102,7 @@ def _result(player, base_id):
 async def _act(player, base_id, context=None):
     """Submit an inline result for ``player`` as the current list would encode it."""
     context = context or _context()
-    await bot.process_result(_chosen(player.user, _result(player, base_id)),
-                             context)
+    await bot.process_result(_chosen(player.user, _result(player, base_id)), context)
     return context
 
 
@@ -101,12 +112,20 @@ def _user(user_id):
 
 @pytest.fixture(autouse=True)
 def clean_game_manager():
-    for index in (gm.chatid_games, gm.games_by_id, gm.userid_players,
-                  gm.userid_current):
+    for index in (
+        gm.chatid_games,
+        gm.games_by_id,
+        gm.userid_players,
+        gm.userid_current,
+    ):
         index.clear()
     yield
-    for index in (gm.chatid_games, gm.games_by_id, gm.userid_players,
-                  gm.userid_current):
+    for index in (
+        gm.chatid_games,
+        gm.games_by_id,
+        gm.userid_players,
+        gm.userid_current,
+    ):
         index.clear()
 
 
@@ -136,14 +155,14 @@ async def test_a_fresh_list_fetched_during_the_send_cannot_draw_again():
     before = len(current.cards)
     context = _context()
 
-    first = bot.process_result(_chosen(current.user, _result(current, 'draw')),
-                               context)
+    first = bot.process_result(_chosen(current.user, _result(current, 'draw')), context)
 
     async def second():
         await asyncio.sleep(0)  # the first move is now inside its send
         # An inline query answered in that window carries the new anti_cheat.
         await bot.process_result(
-            _chosen(current.user, _result(current, 'draw')), context)
+            _chosen(current.user, _result(current, 'draw')), context
+        )
 
     await asyncio.gather(first, second())
 
@@ -258,8 +277,11 @@ async def test_bluff_call_against_a_real_bluff_returns_the_cards():
     current = game.current_player
     following = current.next
     # Holding red while playing a +4 on a red card is a bluff.
-    current.cards = [c.Card(c.RED, '9'), c.Card(None, None, c.DRAW_FOUR),
-                     c.Card(c.GREEN, '3')]
+    current.cards = [
+        c.Card(c.RED, '9'),
+        c.Card(None, None, c.DRAW_FOUR),
+        c.Card(c.GREEN, '3'),
+    ]
 
     await _act(current, c.DRAW_FOUR)
     assert current.bluffing is True
@@ -308,6 +330,7 @@ def test_chosen_result_is_attributed_to_the_game_in_its_result_id():
     """Locales come from the game the result belongs to, even when the user
     has selected a different game for inline queries."""
     from internationalization import _user_chat_from_update
+
     user = _user(1)
     gm.new_game(CHAT)
     gm.join_game(user, CHAT)
@@ -318,7 +341,8 @@ def test_chosen_result_is_attributed_to_the_game_in_its_result_id():
     player_b = gm.player_for_user_in_chat(user, other_chat, thread_id=7)
 
     _, chat, thread_id = _user_chat_from_update(
-        _chosen(user, _result(player_b, 'draw')))
+        _chosen(user, _result(player_b, 'draw'))
+    )
     assert chat is other_chat
     assert thread_id == 7
 
@@ -327,8 +351,9 @@ def test_chosen_result_is_attributed_to_the_game_in_its_result_id():
     assert _user_chat_from_update(_inline_query(user))[1] is CHAT
 
     # An inline query from a "Make your choice!" button names its game.
-    assert _user_chat_from_update(
-        _inline_query(user, player_b.game.id))[1] is other_chat
+    assert (
+        _user_chat_from_update(_inline_query(user, player_b.game.id))[1] is other_chat
+    )
 
 
 def _two_games(user):
@@ -428,17 +453,22 @@ async def test_inline_list_offers_no_draw_to_the_next_player_during_colour_choic
 
 def _big_hand():
     """62 cards: three playable on a red 5, the rest greyed out."""
-    return ([c.Card(c.GREEN, '3')] * 30 + [c.Card(c.YELLOW, '9')] * 29
-            + [c.Card(c.RED, '7'), c.Card(c.BLUE, '5'),
-               c.Card(None, None, c.DRAW_FOUR)])
+    return (
+        [c.Card(c.GREEN, '3')] * 30
+        + [c.Card(c.YELLOW, '9')] * 29
+        + [c.Card(c.RED, '7'), c.Card(c.BLUE, '5'), c.Card(None, None, c.DRAW_FOUR)]
+    )
 
 
 def _cards(results):
     """Hand cards in a result list: playable ones by name, greyed-out ones
     (uuid ids) as 'grey'."""
     base_ids = [result.id.split(':')[1] for result in results]
-    return [b if len(b) != 32 + 4 else 'grey' for b in base_ids
-            if b not in ('draw', 'gameinfo')]
+    return [
+        b if len(b) != 32 + 4 else 'grey'
+        for b in base_ids
+        if b not in ('draw', 'gameinfo')
+    ]
 
 
 @pytest.mark.asyncio
@@ -466,10 +496,10 @@ async def test_playable_cards_beyond_the_first_page_stay_playable():
     """A bigger deck could give more than 50 playable cards."""
     game = _started_game(_user(1), _user(2))
     current = game.current_player
-    every_card = ([c.Card(color, value)
-                   for color in c.COLORS for value in c.VALUES]
-                  + [c.Card(None, None, c.CHOOSE),
-                     c.Card(None, None, c.DRAW_FOUR)])
+    every_card = [c.Card(color, value) for color in c.COLORS for value in c.VALUES] + [
+        c.Card(None, None, c.CHOOSE),
+        c.Card(None, None, c.DRAW_FOUR),
+    ]
     current.cards = every_card + [c.Card(c.BLUE, '3')]
     current.playable_cards = lambda: every_card
     context = _context()
@@ -500,6 +530,7 @@ async def test_inline_offset_from_the_client_must_be_a_number():
     context = _context()
 
     await bot.reply_to_query(
-        _inline_query(game.current_player.user, offset='x'), context)
+        _inline_query(game.current_player.user, offset='x'), context
+    )
 
     assert context.bot.offsets == ['']

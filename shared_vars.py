@@ -59,11 +59,13 @@ _TIMEOUT = 2.5  # aggressive default, matches pre-v22 behaviour
 # sent while the game's lock is held, so queueing them would pace the game
 # itself. A group that exceeds the limit gets a 429 and loses that message,
 # as before the migration.
-application = (Application.builder()
-               .token(TOKEN)
-               .concurrent_updates(update_processor)
-               .rate_limiter(AIORateLimiter(group_max_rate=0))
-               .read_timeout(_TIMEOUT)
-               .write_timeout(_TIMEOUT)
-               .connect_timeout(_TIMEOUT)
-               .build())
+application = (
+    Application.builder()
+    .token(TOKEN)
+    .concurrent_updates(update_processor)
+    .rate_limiter(AIORateLimiter(group_max_rate=0))
+    .read_timeout(_TIMEOUT)
+    .write_timeout(_TIMEOUT)
+    .connect_timeout(_TIMEOUT)
+    .build()
+)

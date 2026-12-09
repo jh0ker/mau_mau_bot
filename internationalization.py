@@ -38,6 +38,7 @@ _locale_stack: ContextVar[list] = ContextVar('locale_stack', default=[])
 
 class _Underscore(object):
     """Class to emulate flufl.i18n behaviour, but with plural support"""
+
     def __init__(self):
         # A locale without a compiled .mo file (e.g. a checkout where
         # locales/compile.sh has not run) falls back to the untranslated text.
@@ -94,6 +95,7 @@ class _Underscore(object):
             return translator.gettext(singular)
         else:
             return translator.ngettext(singular, plural, n)
+
 
 _ = _Underscore()
 
@@ -158,6 +160,7 @@ def user_locale(func):
         new_stack = _locale_stack.get([]) + [user_locale_code(user.id)]
         with locale_stack(new_stack):
             return await func(update, context, *pargs, **kwargs)
+
     return wrapped
 
 
@@ -175,8 +178,11 @@ def game_locales(func):
     @wraps(func)
     async def wrapped(update, context, *pargs, **kwargs):
         user, chat, thread_id = _user_chat_from_update(update)
-        player = gm.player_for_user_in_chat(user, chat, thread_id=thread_id) \
-            if chat is not None else None
+        player = (
+            gm.player_for_user_in_chat(user, chat, thread_id=thread_id)
+            if chat is not None
+            else None
+        )
 
         new_stack = list(_locale_stack.get([]))
         if player:
@@ -186,6 +192,7 @@ def game_locales(func):
 
         with locale_stack(new_stack):
             return await func(update, context, *pargs, **kwargs)
+
     return wrapped
 
 

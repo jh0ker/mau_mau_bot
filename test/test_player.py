@@ -26,7 +26,6 @@ import card as c
 
 
 class Test(unittest.TestCase):
-
     game = None
 
     def setUp(self):
@@ -101,11 +100,15 @@ class Test(unittest.TestCase):
 
         self.game.last_card = c.Card(c.RED, '5')
 
-        p.cards = [c.Card(c.RED, '0'), c.Card(c.RED, '5'), c.Card(c.BLUE, '0'),
-                   c.Card(c.GREEN, '5'), c.Card(c.GREEN, '8')]
+        p.cards = [
+            c.Card(c.RED, '0'),
+            c.Card(c.RED, '5'),
+            c.Card(c.BLUE, '0'),
+            c.Card(c.GREEN, '5'),
+            c.Card(c.GREEN, '8'),
+        ]
 
-        expected = [c.Card(c.RED, '0'), c.Card(c.RED, '5'),
-                    c.Card(c.GREEN, '5')]
+        expected = [c.Card(c.RED, '0'), c.Card(c.RED, '5'), c.Card(c.GREEN, '5')]
 
         self.assertListEqual(p.playable_cards(), expected)
 
@@ -115,9 +118,13 @@ class Test(unittest.TestCase):
         self.game.last_card = c.Card(c.RED, c.DRAW_TWO)
         self.game.draw_counter = 2
 
-        p.cards = [c.Card(c.RED, c.DRAW_TWO), c.Card(c.RED, '5'),
-                   c.Card(c.BLUE, '0'), c.Card(c.GREEN, '5'),
-                   c.Card(c.GREEN, c.DRAW_TWO)]
+        p.cards = [
+            c.Card(c.RED, c.DRAW_TWO),
+            c.Card(c.RED, '5'),
+            c.Card(c.BLUE, '0'),
+            c.Card(c.GREEN, '5'),
+            c.Card(c.GREEN, c.DRAW_TWO),
+        ]
 
         expected = [c.Card(c.RED, c.DRAW_TWO), c.Card(c.GREEN, c.DRAW_TWO)]
 
@@ -129,11 +136,15 @@ class Test(unittest.TestCase):
         self.game.last_card = c.Card(c.RED, None, c.DRAW_FOUR)
         self.game.draw_counter = 4
 
-        p.cards = [c.Card(c.RED, c.DRAW_TWO), c.Card(c.RED, '5'),
-                   c.Card(c.BLUE, '0'), c.Card(c.GREEN, '5'),
-                   c.Card(c.GREEN, c.DRAW_TWO),
-                   c.Card(None, None, c.DRAW_FOUR),
-                   c.Card(None, None, c.CHOOSE)]
+        p.cards = [
+            c.Card(c.RED, c.DRAW_TWO),
+            c.Card(c.RED, '5'),
+            c.Card(c.BLUE, '0'),
+            c.Card(c.GREEN, '5'),
+            c.Card(c.GREEN, c.DRAW_TWO),
+            c.Card(None, None, c.DRAW_FOUR),
+            c.Card(None, None, c.CHOOSE),
+        ]
 
         expected = list()
 
@@ -145,11 +156,16 @@ class Test(unittest.TestCase):
 
         self.game.last_card = c.Card(c.RED, '1')
 
-        p.cards = [c.Card(c.RED, c.DRAW_TWO), c.Card(c.RED, '5'),
-                   c.Card(c.BLUE, '0'), c.Card(c.GREEN, '5'),
-                   c.Card(c.RED, '5'), c.Card(c.GREEN, c.DRAW_TWO),
-                   c.Card(None, None, c.DRAW_FOUR),
-                   c.Card(None, None, c.CHOOSE)]
+        p.cards = [
+            c.Card(c.RED, c.DRAW_TWO),
+            c.Card(c.RED, '5'),
+            c.Card(c.BLUE, '0'),
+            c.Card(c.GREEN, '5'),
+            c.Card(c.RED, '5'),
+            c.Card(c.GREEN, c.DRAW_TWO),
+            c.Card(None, None, c.DRAW_FOUR),
+            c.Card(None, None, c.CHOOSE),
+        ]
 
         # Listing the playable cards does not touch the bluff flag.
         p.bluffing = False
@@ -163,10 +179,13 @@ class Test(unittest.TestCase):
         self.game.last_card = c.Card(c.RED, '1')
         self.game.draw_counter = 0
         self.game.choosing_color = False
-        p.cards = [c.Card(c.BLUE, '1'), c.Card(c.GREEN, '1'),
-                   c.Card(c.GREEN, c.DRAW_TWO),
-                   c.Card(None, None, c.DRAW_FOUR),
-                   c.Card(None, None, c.CHOOSE)]
+        p.cards = [
+            c.Card(c.BLUE, '1'),
+            c.Card(c.GREEN, '1'),
+            c.Card(c.GREEN, c.DRAW_TWO),
+            c.Card(None, None, c.DRAW_FOUR),
+            c.Card(None, None, c.CHOOSE),
+        ]
 
         p.play(c.Card(None, None, c.DRAW_FOUR))
         self.assertFalse(p.bluffing)

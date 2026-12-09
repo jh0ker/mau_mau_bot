@@ -33,7 +33,7 @@ from shared_vars import gm, update_processor
 
 class FakeBot:
     def __init__(self, on_send=None):
-        self.sent = []          # (chat_id, text, message_thread_id)
+        self.sent = []  # (chat_id, text, message_thread_id)
         self.on_send = on_send
 
     async def send_message(self, chat_id, text=None, **kwargs):
@@ -62,12 +62,22 @@ def _context(fake_bot=None):
 
 
 def _left_update(chat, user):
-    msg = SimpleNamespace(chat=chat, left_chat_member=user, from_user=user,
-                          message_thread_id=None, is_topic_message=False)
-    return SimpleNamespace(message=msg, effective_message=msg,
-                           effective_chat=chat, effective_user=user,
-                           callback_query=None, chosen_inline_result=None,
-                           inline_query=None)
+    msg = SimpleNamespace(
+        chat=chat,
+        left_chat_member=user,
+        from_user=user,
+        message_thread_id=None,
+        is_topic_message=False,
+    )
+    return SimpleNamespace(
+        message=msg,
+        effective_message=msg,
+        effective_chat=chat,
+        effective_user=user,
+        callback_query=None,
+        chosen_inline_result=None,
+        inline_query=None,
+    )
 
 
 def _user(user_id):
@@ -80,12 +90,20 @@ def _player_ids(game):
 
 @pytest.fixture(autouse=True)
 def clean_game_manager():
-    for index in (gm.chatid_games, gm.games_by_id, gm.userid_players,
-                  gm.userid_current):
+    for index in (
+        gm.chatid_games,
+        gm.games_by_id,
+        gm.userid_players,
+        gm.userid_current,
+    ):
         index.clear()
     yield
-    for index in (gm.chatid_games, gm.games_by_id, gm.userid_players,
-                  gm.userid_current):
+    for index in (
+        gm.chatid_games,
+        gm.games_by_id,
+        gm.userid_players,
+        gm.userid_current,
+    ):
         index.clear()
 
 
@@ -203,8 +221,7 @@ async def test_countdown_is_rearmed_only_when_the_current_player_leaves():
     assert game.current_player.user.id != current.id
 
     # A non-current player leaving must not touch the timer.
-    bystander = next(p.user for p in game.players
-                     if p is not game.current_player)
+    bystander = next(p.user for p in game.players if p is not game.current_player)
     context = _context()
     await bot.status_update(_left_update(CHAT, bystander), context)
     assert context.job_queue.scheduled == []

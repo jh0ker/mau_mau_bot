@@ -23,8 +23,13 @@ import unittest
 from telegram import User, Chat
 
 from game_manager import GameManager
-from errors import (AlreadyJoinedError, GameAlreadyRunningError,
-                    LobbyClosedError, NoGameInChatError, NotEnoughPlayersError)
+from errors import (
+    AlreadyJoinedError,
+    GameAlreadyRunningError,
+    LobbyClosedError,
+    NoGameInChatError,
+    NotEnoughPlayersError,
+)
 
 
 class Test(unittest.TestCase):
@@ -93,9 +98,9 @@ class Test(unittest.TestCase):
         self.assertIsNone(self.gm.game_by_id('does-not-exist'))
 
     def test_join_game(self):
-        self.assertRaises(NoGameInChatError,
-                          self.gm.join_game,
-                          *(self.user0, self.chat0))
+        self.assertRaises(
+            NoGameInChatError, self.gm.join_game, *(self.user0, self.chat0)
+        )
 
         g0 = self.gm.new_game(self.chat0)
 
@@ -106,17 +111,18 @@ class Test(unittest.TestCase):
         self.assertEqual(len(g0.players), 2)
 
         g0.open = False
-        self.assertRaises(LobbyClosedError,
-                          self.gm.join_game,
-                          *(self.user2, self.chat0))
+        self.assertRaises(
+            LobbyClosedError, self.gm.join_game, *(self.user2, self.chat0)
+        )
 
         g0.open = True
-        self.assertRaises(AlreadyJoinedError,
-                          self.gm.join_game,
-                          *(self.user1, self.chat0))
+        self.assertRaises(
+            AlreadyJoinedError, self.gm.join_game, *(self.user1, self.chat0)
+        )
 
     def test_join_with_an_exhausted_deck_leaves_no_trace(self):
         from errors import DeckEmptyError
+
         game = self.gm.new_game(self.chat0)
         game.mode = 'classic'
         self.gm.join_game(self.user0, self.chat0)
@@ -141,16 +147,16 @@ class Test(unittest.TestCase):
         self.gm.join_game(self.user0, self.chat0)
         self.gm.join_game(self.user1, self.chat0)
 
-        self.assertRaises(NotEnoughPlayersError,
-                          self.gm.leave_game,
-                          *(self.user1, self.chat0))
+        self.assertRaises(
+            NotEnoughPlayersError, self.gm.leave_game, *(self.user1, self.chat0)
+        )
 
         self.gm.join_game(self.user2, self.chat0)
         self.gm.leave_game(self.user0, self.chat0)
 
-        self.assertRaises(NoGameInChatError,
-                          self.gm.leave_game,
-                          *(self.user0, self.chat0))
+        self.assertRaises(
+            NoGameInChatError, self.gm.leave_game, *(self.user0, self.chat0)
+        )
         self.assertNotIn(self.user0.id, self.gm.userid_players)
         self.assertNotIn(self.user0.id, self.gm.userid_current)
 
@@ -191,7 +197,8 @@ class Test(unittest.TestCase):
         self.gm.join_game(self.user0, self.chat1)
         self.gm.join_game(self.user0, self.chat0)
         self.gm.userid_current[0] = self.gm.player_for_user_in_chat(
-            self.user0, self.chat1)
+            self.user0, self.chat1
+        )
 
         self.gm.end_game(g_main)
 
@@ -210,6 +217,7 @@ class Test(unittest.TestCase):
         self.gm.end_game(old)
         self.assertIs(self.gm.game_for_chat_topic(0, None), new)
 
+
 class TestTopicIsolation(unittest.TestCase):
     """Cross-topic correctness of the (chat, thread_id) singleton model."""
 
@@ -224,8 +232,8 @@ class TestTopicIsolation(unittest.TestCase):
         self.user_e = User(104, 'e', is_bot=False)
 
         # Two parallel games in the same chat, different topics
-        self.game_main = self.gm.new_game(self.chat)               # (10, None)
-        self.game_topic = self.gm.new_game(self.chat, thread_id=7) # (10, 7)
+        self.game_main = self.gm.new_game(self.chat)  # (10, None)
+        self.game_topic = self.gm.new_game(self.chat, thread_id=7)  # (10, 7)
 
         # 3 players in each so leave does not trigger NotEnoughPlayersError
         self.gm.join_game(self.user_a, self.chat, thread_id=None)
@@ -262,18 +270,15 @@ class TestTopicIsolation(unittest.TestCase):
 
         self.assertNotIn(self.user_c.id, topic_user_ids)
         self.assertIn(self.user_c.id, main_user_ids)
-        self.assertIs(self.gm.userid_current[self.user_c.id].game,
-                      self.game_main)
+        self.assertIs(self.gm.userid_current[self.user_c.id].game, self.game_main)
 
     def test_leave_game_unknown_topic_raises(self):
         with self.assertRaises(NoGameInChatError):
             self.gm.leave_game(self.user_a, self.chat, thread_id=999)
 
     def test_player_for_user_in_chat_resolves_specific_topic(self):
-        p_main = self.gm.player_for_user_in_chat(self.user_c, self.chat,
-                                                 thread_id=None)
-        p_topic = self.gm.player_for_user_in_chat(self.user_c, self.chat,
-                                                  thread_id=7)
+        p_main = self.gm.player_for_user_in_chat(self.user_c, self.chat, thread_id=None)
+        p_topic = self.gm.player_for_user_in_chat(self.user_c, self.chat, thread_id=7)
         self.assertIsNotNone(p_main)
         self.assertIsNotNone(p_topic)
         self.assertIs(p_main.game, self.game_main)
@@ -282,5 +287,5 @@ class TestTopicIsolation(unittest.TestCase):
 
     def test_player_for_user_in_chat_unknown_topic_returns_none(self):
         self.assertIsNone(
-            self.gm.player_for_user_in_chat(self.user_a, self.chat,
-                                             thread_id=999))
+            self.gm.player_for_user_in_chat(self.user_a, self.chat, thread_id=999)
+        )
