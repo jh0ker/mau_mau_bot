@@ -38,6 +38,7 @@ class FakeBot:
         self.sent = []
         self.answered = []
         self.edited = []
+        self.edited_markups = []
         self.admins = admins
 
     async def send_message(self, chat_id, text=None, **kwargs):
@@ -56,9 +57,10 @@ class FakeBot:
         self.answered.append((text, show_alert))
 
     async def edit_message_text(
-        self, chat_id=None, message_id=None, text=None, **kwargs
+        self, chat_id=None, message_id=None, text=None, reply_markup=None, **kwargs
     ):
         self.edited.append(text)
+        self.edited_markups.append(reply_markup)
 
 
 class FakeJob:
@@ -282,6 +284,21 @@ async def test_join_sent_as_a_reply_in_a_normal_group_joins_the_game():
 
     assert _ids(game) == {1, 2}
     assert context.bot.sent == ['Joined the game']
+
+
+@pytest.mark.asyncio
+async def test_start_removes_the_mode_buttons_from_the_new_reply():
+    game = _lobby(_user(2), mode='wild')
+    game.lobby_message_id = 101
+    context = _context()
+
+    await bot.start_game(_message_update(CREATOR), context)
+    await utils.drain_background_tasks()
+
+    [text] = context.bot.edited
+    assert text.startswith('Created a new game!')
+    assert text.endswith('/start\n\nGame mode: 🐉 Wild')
+    assert context.bot.edited_markups == [None]
 
 
 @pytest.mark.asyncio
