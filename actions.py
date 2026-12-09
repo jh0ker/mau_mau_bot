@@ -7,7 +7,12 @@ from pony.orm import db_session
 from telegram.ext import ContextTypes, JobQueue
 
 import card as c
-from config import IDLE_GAME_TIMEOUT, MIN_FAST_TURN_TIME, TIME_REMOVAL_AFTER_SKIP
+from config import (
+    IDLE_GAME_TIMEOUT,
+    MAX_DECKS,
+    MIN_FAST_TURN_TIME,
+    TIME_REMOVAL_AFTER_SKIP,
+)
 from errors import DeckEmptyError, NotEnoughPlayersError
 from internationalization import __, game_locale_stack, locale_stack
 from promotions import send_promotion
@@ -76,6 +81,27 @@ class Countdown:
 # under the game's lock (UnoUpdateProcessor) and send the messages afterwards.
 
 
+def deck_messages(game: Game, decks_before: int) -> list[str]:
+    """A notice if drawing shuffled another card set into the deck."""
+    if game.deck.decks <= decks_before:
+        return []
+    logger.info("%s: deck refilled, %d decks in play", game, game.deck.decks)
+    return [
+        __(
+            "The deck ran out, so I shuffled in another one. Decks in play: {decks}",
+            multi=game.translate,
+        ).format(decks=game.deck.decks)
+    ]
+
+
+def no_cards_message(game: Game) -> str:
+    return __(
+        "There are no more cards in the deck. This game already uses the "
+        "maximum of {max_decks} decks.",
+        multi=game.translate,
+    ).format(max_decks=MAX_DECKS)
+
+
 def is_action_allowed(game: Game, player: Player, action: str) -> bool:
     """Whether ``action`` (the base id of an inline result) is a legal move
     for ``player`` right now.
@@ -115,6 +141,7 @@ def do_skip(player: Player) -> list[str]:
         skipped_player.waiting_time -= TIME_REMOVAL_AFTER_SKIP
         skipped_player.waiting_time = max(skipped_player.waiting_time, 0)
 
+        decks_before = game.deck.decks
         try:
             skipped_player.draw()
         except DeckEmptyError:
@@ -128,7 +155,7 @@ def do_skip(player: Player) -> list[str]:
             log_name(skipped_player.user),
             skipped_player.waiting_time,
         )
-        return [
+        return deck_messages(game, decks_before) + [
             __(
                 "Waiting time to skip this player has "
                 "been reduced to {time} seconds.\n"
@@ -232,14 +259,14 @@ def do_draw(player: Player) -> list[str]:
     """Draw for the player. Returns the messages to send."""
     game = player.game
     draw_counter_before = game.draw_counter
+    decks_before = game.deck.decks
     messages: list[str] = []
 
     try:
         player.draw()
     except DeckEmptyError:
-        messages.append(
-            __("There are no more cards in the deck.", multi=game.translate)
-        )
+        messages.append(no_cards_message(game))
+    messages += deck_messages(game, decks_before)
 
     assert game.last_card is not None
     if (
@@ -253,6 +280,7 @@ def do_draw(player: Player) -> list[str]:
 def do_call_bluff(player: Player) -> list[str]:
     """Resolve a bluff call against the previous player. Returns the messages."""
     game = player.game
+    decks_before = game.deck.decks
     messages: list[str] = []
 
     if player.prev.bluffing:
@@ -265,9 +293,7 @@ def do_call_bluff(player: Player) -> list[str]:
         try:
             player.prev.draw()
         except DeckEmptyError:
-            messages.append(
-                __("There are no more cards in the deck.", multi=game.translate)
-            )
+            messages.append(no_cards_message(game))
 
     else:
         game.draw_counter += 2
@@ -279,10 +305,9 @@ def do_call_bluff(player: Player) -> list[str]:
         try:
             player.draw()
         except DeckEmptyError:
-            messages.append(
-                __("There are no more cards in the deck.", multi=game.translate)
-            )
+            messages.append(no_cards_message(game))
 
+    messages += deck_messages(game, decks_before)
     game.turn()
     return messages
 

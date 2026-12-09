@@ -18,10 +18,12 @@
 from apscheduler.jobstores.base import JobLookupError
 from telegram import Chat, User
 
+from config import MAX_PLAYERS
 from errors import (
     AlreadyJoinedError,
     DeckEmptyError,
     GameAlreadyRunningError,
+    GameFullError,
     LobbyClosedError,
     NoGameInChatError,
     NotEnoughPlayersError,
@@ -74,6 +76,9 @@ class GameManager:
 
         if self.player_for_user_in_chat(user, chat, thread_id=thread_id):
             raise AlreadyJoinedError()
+
+        if len(game.players) >= MAX_PLAYERS:
+            raise GameFullError()
 
         player = Player(game, user)
         if game.started:

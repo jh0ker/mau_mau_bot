@@ -118,6 +118,7 @@ class Test(unittest.TestCase):
         )
 
     def test_join_with_an_exhausted_deck_leaves_no_trace(self):
+        from config import MAX_DECKS
         from errors import DeckEmptyError
 
         game = self.gm.new_game(self.chat0)
@@ -129,6 +130,7 @@ class Test(unittest.TestCase):
             player.draw_first_hand()
         game.deck.cards = game.deck.cards[:3]
         game.deck.graveyard = []
+        game.deck.decks = MAX_DECKS
 
         with self.assertRaises(DeckEmptyError):
             self.gm.join_game(self.user2, self.chat0)
@@ -137,6 +139,24 @@ class Test(unittest.TestCase):
         self.assertNotIn(self.user2.id, self.gm.userid_players)
         # The three cards that were dealt are back exactly once.
         self.assertEqual(len(game.deck.graveyard), 3)
+
+    def test_join_past_the_player_cap_is_refused(self):
+        from unittest.mock import patch
+
+        from errors import GameFullError
+
+        game = self.gm.new_game(self.chat0)
+        self.gm.join_game(self.user0, self.chat0)
+        self.gm.join_game(self.user1, self.chat0)
+
+        with (
+            patch('game_manager.MAX_PLAYERS', 2),
+            self.assertRaises(GameFullError),
+        ):
+            self.gm.join_game(self.user2, self.chat0)
+
+        self.assertEqual(len(game.players), 2)
+        self.assertNotIn(self.user2.id, self.gm.userid_players)
 
     def test_leave_game(self):
         self.gm.new_game(self.chat0)

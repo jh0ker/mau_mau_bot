@@ -44,6 +44,9 @@ class FakeBot:
         self.sent.append(text)
         await asyncio.sleep(0)
 
+    async def send_sticker(self, chat_id, sticker=None, **kwargs):
+        pass
+
     async def get_chat_administrators(self, chat_id):
         return [SimpleNamespace(user=user) for user in self.admins]
 
@@ -279,6 +282,55 @@ async def test_join_sent_as_a_reply_in_a_normal_group_joins_the_game():
 
     assert _ids(game) == {1, 2}
     assert context.bot.sent == ['Joined the game']
+
+
+@pytest.mark.asyncio
+async def test_start_with_more_players_than_one_deck_holds():
+    users = [_user(i) for i in range(2, 21)]
+    game = _lobby(*users)
+    context = _context()
+
+    await bot.start_game(_message_update(CREATOR), context)
+
+    assert game.started
+    assert all(len(p.cards) == 7 for p in game.players)
+    assert len(context.job_queue.scheduled) == 1
+    assert context.bot.sent[-1].startswith(
+        "2 decks are in play for this many players.\nFirst player:"
+    )
+
+
+@pytest.mark.asyncio
+async def test_late_join_that_adds_a_set_says_so():
+    game = _started(_user(2))
+    current = game.current_player
+    current.cards += game.deck.cards + game.deck.graveyard
+    game.deck.cards = []
+    game.deck.graveyard = []
+    context = _context()
+
+    await bot.join_game(_message_update(_user(3)), context)
+
+    assert _ids(game) == {1, 2, 3}
+    assert context.bot.sent == [
+        'Joined the game',
+        'The deck ran out, so I shuffled in another one. Decks in play: 2',
+    ]
+
+
+@pytest.mark.asyncio
+async def test_join_past_the_player_cap_is_refused(monkeypatch):
+    import game_manager
+
+    monkeypatch.setattr(game_manager, 'MAX_PLAYERS', 2)
+    monkeypatch.setattr(bot, 'MAX_PLAYERS', 2)
+    game = _lobby(_user(2))
+    context = _context()
+
+    await bot.join_game(_message_update(_user(3)), context)
+
+    assert _ids(game) == {1, 2}
+    assert context.bot.sent == ['The game is full. At most 2 players can join.']
 
 
 @pytest.mark.asyncio
