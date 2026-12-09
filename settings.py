@@ -28,7 +28,7 @@ from utils import send_async
 
 
 @user_locale
-async def show_settings(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def show_settings(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     message = update.message
     assert message is not None
     chat = message.chat
@@ -66,7 +66,7 @@ async def show_settings(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 @user_locale
-async def kb_select(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def kb_select(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     message = update.message
     assert message is not None
     chat = message.chat
@@ -115,7 +115,7 @@ async def kb_select(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 @user_locale
-async def locale_select(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def locale_select(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     message = update.message
     assert message is not None
     chat = message.chat
@@ -139,7 +139,7 @@ async def locale_select(update: Update, context: ContextTypes.DEFAULT_TYPE):
         _.pop()
 
 
-def register():
+def register() -> None:
     new_msg = filters.UpdateType.MESSAGE
     application.add_handler(CommandHandler('settings', show_settings, new_msg))
     application.add_handler(

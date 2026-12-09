@@ -28,7 +28,7 @@ from utils import send_async
 
 
 @user_locale
-async def help_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def help_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handler for the /help command"""
     message = update.message
     assert message is not None
@@ -78,11 +78,11 @@ async def help_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         disable_web_page_preview=True,
         message_thread_id=topic_id(message),
     )
-    await send_promotion(update.effective_chat, message_thread_id=topic_id(message))
+    await send_promotion(message.chat, message_thread_id=topic_id(message))
 
 
 @user_locale
-async def modes(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def modes(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handler for the /modes command"""
     message = update.message
     assert message is not None
@@ -106,7 +106,7 @@ async def modes(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 @user_locale
-async def source(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def source(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handler for the /source command"""
     message = update.message
     assert message is not None
@@ -136,7 +136,7 @@ async def source(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 @user_locale
-async def news(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def news(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handler for the /news command"""
     message = update.message
     assert message is not None
@@ -150,7 +150,7 @@ async def news(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 @user_locale
-async def stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def stats(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     message = update.message
     assert message is not None
     user = message.from_user
@@ -206,7 +206,7 @@ async def stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
 
-def register():
+def register() -> None:
     new_msg = filters.UpdateType.MESSAGE
     application.add_handler(CommandHandler('help', help_handler, new_msg))
     application.add_handler(CommandHandler('source', source, new_msg))

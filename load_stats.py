@@ -25,9 +25,10 @@ import logging
 import os
 import time
 from collections import Counter
+from typing import Any
 
 from telegram import Update
-from telegram.ext import TypeHandler
+from telegram.ext import Application, ContextTypes, TypeHandler
 
 from shared_vars import gm
 
@@ -36,14 +37,14 @@ logger = logging.getLogger(__name__)
 # The loop lag is how late a sleep of this many seconds wakes up.
 LAG_PROBE_SECONDS = 1.0
 
-update_counts = Counter()
+update_counts: Counter[str] = Counter()
 # Collections of every generation: Python 3.14 numbers them differently.
 gc_stats = {'runs': 0, 'total': 0.0, 'max': 0.0}
-_gc_start = None
-_task = None
+_gc_start: float | None = None
+_task: asyncio.Task[None] | None = None
 
 
-def gc_callback(phase, info):
+def gc_callback(phase: str, info: dict[str, int]) -> None:
     global _gc_start
     if phase == 'start':
         _gc_start = time.perf_counter()
@@ -55,7 +56,7 @@ def gc_callback(phase, info):
         gc_stats['max'] = max(gc_stats['max'], pause)
 
 
-def update_kind(update):
+def update_kind(update: Update) -> str:
     """The update's type, with messages sent through the bot (played cards)
     counted apart from other messages."""
     for kind in Update.ALL_TYPES:
@@ -67,11 +68,11 @@ def update_kind(update):
     return 'unknown'
 
 
-async def count_update(update, context):
+async def count_update(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     update_counts[update_kind(update)] += 1
 
 
-def rss_mib():
+def rss_mib() -> float | None:
     """Resident memory of this process in MiB, or None off Linux."""
     try:
         with open('/proc/self/statm') as statm:
@@ -81,7 +82,7 @@ def rss_mib():
     return pages * os.sysconf('SC_PAGE_SIZE') / 2**20
 
 
-def report(lags, seconds, cpu_seconds):
+def report(lags: list[float], seconds: float, cpu_seconds: float) -> None:
     total = sum(update_counts.values())
     kinds = ', '.join(f'{kind} {n}' for kind, n in update_counts.most_common())
     mean_lag = sum(lags) / len(lags) if lags else 0.0
@@ -109,7 +110,7 @@ def report(lags, seconds, cpu_seconds):
     gc_stats.update(runs=0, total=0.0, max=0.0)
 
 
-async def _run(interval):
+async def _run(interval: float) -> None:
     loop = asyncio.get_running_loop()
     lags = []
     period_start = loop.time()
@@ -127,13 +128,15 @@ async def _run(interval):
             cpu_start = cpu_now
 
 
-def register(application, interval):
+def register(
+    application: Application[Any, Any, Any, Any, Any, Any], interval: float
+) -> None:
     """Count every update. An interval of 0 disables the stats."""
     if interval > 0:
         application.add_handler(TypeHandler(Update, count_update), group=-1)
 
 
-def start(interval):
+def start(interval: float) -> None:
     """Start the report task. Needs the running event loop."""
     global _task
     if interval > 0 and _task is None:
@@ -141,7 +144,7 @@ def start(interval):
         _task = asyncio.create_task(_run(interval), name='load_stats')
 
 
-def stop():
+def stop() -> None:
     global _task
     if _task is not None:
         _task.cancel()

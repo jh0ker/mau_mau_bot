@@ -17,7 +17,10 @@
 # Modify this file if you want a different startup sequence, for example using
 # a Webhook
 
+from typing import Any
+
 from telegram import Update
+from telegram.ext import Application
 
 from config import DROP_PENDING_UPDATES
 
@@ -31,7 +34,7 @@ ALLOWED_UPDATES = [
 ]
 
 
-def start_bot(application):
+def start_bot(application: Application[Any, Any, Any, Any, Any, Any]) -> None:
     application.run_polling(
         drop_pending_updates=DROP_PENDING_UPDATES, allowed_updates=ALLOWED_UPDATES
     )
