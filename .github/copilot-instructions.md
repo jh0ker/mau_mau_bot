@@ -4,7 +4,10 @@ Telegram UNO bot on python-telegram-bot 22 (async) with Pony ORM on SQLite.
 Flat module layout, no package. Run the tests with `uv run pytest`. Code must
 pass `uv run ruff format --check`, `uv run ruff check` and `uv run ty check`.
 Handlers assert Optional Telegram fields their filters guarantee (for example
-`assert message is not None` under `filters.UpdateType.MESSAGE`).
+`assert message is not None` under `filters.UpdateType.MESSAGE`). Application
+code is fully annotated (ruff's ANN rules), because ty checks nothing that
+flows from an unannotated parameter. Code that needs a started game asserts
+`game.current_player` and `game.last_card` are not None.
 
 ## Concurrency
 

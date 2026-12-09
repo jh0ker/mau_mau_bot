@@ -31,8 +31,18 @@ asyncio_default_fixture_loop_scope = "function"
 quote-style = "preserve"
 
 [tool.ruff.lint]
+# ty treats an unannotated parameter as Unknown and checks nothing that
+# flows from it.
+extend-select = ["ANN001", "ANN002", "ANN003", "ANN201", "ANN202", "ANN204", "ANN206"]
 # Merging if-branches with the same body hides which rule each branch checks.
 ignore = ["SIM114"]
+
+[tool.ruff.lint.flake8-annotations]
+mypy-init-return = true
+
+[tool.ruff.lint.per-file-ignores]
+"test/**" = ["ANN"]
+"images/**" = ["ANN"]
 
 [tool.ty.environment]
 python-platform = "linux"
