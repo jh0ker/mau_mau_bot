@@ -26,14 +26,14 @@ class Deck:
     """This class represents a deck of cards"""
 
     def __init__(self):
-        self.cards = []
-        self.graveyard = []
+        self.cards: list[Card] = []
+        self.graveyard: list[Card] = []
 
-    def shuffle(self):
+    def shuffle(self) -> None:
         """Shuffles the deck"""
         shuffle(self.cards)
 
-    def draw(self):
+    def draw(self) -> Card:
         """Draws a card from this deck"""
         try:
             card = self.cards.pop()
@@ -47,13 +47,13 @@ class Deck:
             else:
                 raise DeckEmptyError()
 
-    def dismiss(self, card):
+    def dismiss(self, card: Card) -> None:
         """Returns a card to the deck"""
         if card.special:
             card.color = None
         self.graveyard.append(card)
 
-    def _fill_classic_(self):
+    def _fill_classic_(self) -> None:
         # Fill deck with the classic card set
         self.cards.clear()
         for color in c.COLORS:
@@ -66,7 +66,7 @@ class Deck:
                 self.cards.append(Card(None, None, special=special))
         self.shuffle()
 
-    def _fill_wild_(self):
+    def _fill_wild_(self) -> None:
         # Fill deck with a wild card set
         self.cards.clear()
         for color in c.COLORS:

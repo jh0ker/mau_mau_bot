@@ -333,8 +333,11 @@ def test_chosen_result_is_attributed_to_the_game_in_its_result_id():
     other_chat = Chat(21, 'supergroup', title='Other')
     gm.new_game(other_chat, thread_id=7)
     gm.join_game(user, other_chat, thread_id=7)
-    gm.userid_current[user.id] = gm.player_for_user_in_chat(user, CHAT)
+    current = gm.player_for_user_in_chat(user, CHAT)
+    assert current is not None
+    gm.userid_current[user.id] = current
     player_b = gm.player_for_user_in_chat(user, other_chat, thread_id=7)
+    assert player_b is not None
 
     _, chat, thread_id = _user_chat_from_update(
         _chosen(user, _result(player_b, 'draw'))
@@ -360,7 +363,9 @@ def _two_games(user):
     other = gm.new_game(other_chat)
     gm.join_game(user, other_chat)
     gm.join_game(_user(3), other_chat)
-    gm.userid_current[user.id] = gm.player_for_user_in_chat(user, CHAT)
+    current = gm.player_for_user_in_chat(user, CHAT)
+    assert current is not None
+    gm.userid_current[user.id] = current
     return other
 
 

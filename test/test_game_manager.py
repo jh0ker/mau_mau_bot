@@ -193,9 +193,9 @@ class Test(unittest.TestCase):
         g_other = self.gm.new_game(self.chat1)
         self.gm.join_game(self.user0, self.chat1)
         self.gm.join_game(self.user0, self.chat0)
-        self.gm.userid_current[0] = self.gm.player_for_user_in_chat(
-            self.user0, self.chat1
-        )
+        current = self.gm.player_for_user_in_chat(self.user0, self.chat1)
+        assert current is not None
+        self.gm.userid_current[0] = current
 
         self.gm.end_game(g_main)
 
@@ -276,8 +276,8 @@ class TestTopicIsolation(unittest.TestCase):
     def test_player_for_user_in_chat_resolves_specific_topic(self):
         p_main = self.gm.player_for_user_in_chat(self.user_c, self.chat, thread_id=None)
         p_topic = self.gm.player_for_user_in_chat(self.user_c, self.chat, thread_id=7)
-        self.assertIsNotNone(p_main)
-        self.assertIsNotNone(p_topic)
+        assert p_main is not None
+        assert p_topic is not None
         self.assertIs(p_main.game, self.game_main)
         self.assertIs(p_topic.game, self.game_topic)
         self.assertIsNot(p_main, p_topic)

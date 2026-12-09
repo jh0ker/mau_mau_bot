@@ -16,10 +16,17 @@
 
 
 from datetime import datetime
+from typing import TYPE_CHECKING
+
+from telegram import User
 
 import card as c
+from card import Card
 from config import WAITING_TIME
 from errors import DeckEmptyError
+
+if TYPE_CHECKING:
+    from game import Game
 
 
 class Player:
@@ -30,20 +37,21 @@ class Player:
     other players by placing itself behind the current player.
     """
 
-    def __init__(self, game, user):
-        self.cards = []
+    def __init__(self, game: Game, user: User):
+        self.cards: list[Card] = []
         self.game = game
         self.user = user
 
-        # Check if this player is the first player in this game.
+        # A player on their own is a ring of one.
+        self._next: Player = self
+        self._prev: Player = self
+        # Join behind the current player.
         if game.current_player:
             self.next = game.current_player
             self.prev = game.current_player.prev
             game.current_player.prev.next = self
             game.current_player.prev = self
         else:
-            self._next = self
-            self._prev = self
             game.current_player = self
 
         self.bluffing = False
@@ -53,7 +61,7 @@ class Player:
         self.waiting_time = WAITING_TIME
         game.mark_activity()
 
-    def draw_first_hand(self):
+    def draw_first_hand(self) -> None:
         try:
             for _ in range(7):
                 self.cards.append(self.game.deck.draw())
@@ -64,50 +72,50 @@ class Player:
 
             raise
 
-    def leave(self):
+    def leave(self) -> None:
         """Removes player from the game and closes the gap in the list"""
         if self.next == self:
             return
 
         self.next.prev = self.prev
         self.prev.next = self.next
-        self.next = None
-        self.prev = None
+        self._next = self
+        self._prev = self
 
         for card in self.cards:
             self.game.deck.dismiss(card)
 
         self.cards = []
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return repr(self.user)
 
-    def __str__(self):
+    def __str__(self) -> str:
         return str(self.user)
 
     @property
-    def next(self):
+    def next(self) -> Player:
         return self._next if not self.game.reversed else self._prev
 
     @next.setter
-    def next(self, player):
+    def next(self, player: Player) -> None:
         if not self.game.reversed:
             self._next = player
         else:
             self._prev = player
 
     @property
-    def prev(self):
+    def prev(self) -> Player:
         return self._prev if not self.game.reversed else self._next
 
     @prev.setter
-    def prev(self, player):
+    def prev(self, player: Player) -> None:
         if not self.game.reversed:
             self._prev = player
         else:
             self._next = player
 
-    def draw(self):
+    def draw(self) -> None:
         """Draws 1+ cards from the deck, depending on the draw counter"""
         self.game.mark_activity()
         _amount = self.game.draw_counter or 1
@@ -119,7 +127,7 @@ class Player:
             self.game.draw_counter = 0
             self.drew = True
 
-    def play(self, card):
+    def play(self, card: Card) -> None:
         """Plays a card and removes it from hand"""
         self.game.mark_activity()
         if card.special == c.DRAW_FOUR:
@@ -128,16 +136,17 @@ class Player:
         self.cards.remove(card)
         self.game.play_card(card)
 
-    def _holds_matching_color(self):
+    def _holds_matching_color(self) -> bool:
         """Whether a playable card in the hand matches the current color.
         After drawing, only the drawn card counts."""
         last = self.game.last_card
+        assert last is not None
         cards = self.cards[-1:] if self.drew else self.cards
         return any(
             self._card_playable(card) and card.color == last.color for card in cards
         )
 
-    def playable_cards(self):
+    def playable_cards(self) -> list[Card]:
         """Returns a list of the cards this player can play right now.
         Has no side effects, so it doubles as the legality check for a move."""
 
@@ -153,11 +162,12 @@ class Player:
 
         return playable
 
-    def _card_playable(self, card):
+    def _card_playable(self, card: Card) -> bool:
         """Check a single card if it can be played"""
 
         is_playable = True
         last = self.game.last_card
+        assert last is not None
 
         if card.color != last.color and card.value != last.value and not card.special:
             is_playable = False

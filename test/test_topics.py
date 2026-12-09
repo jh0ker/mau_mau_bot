@@ -136,6 +136,7 @@ async def test_new_in_a_topic_names_the_game_after_the_topic():
     await bot.new_game(_topic_message(_user(1), '/new'), _context())
 
     game = gm.game_for_chat_topic(CHAT.id, TOPIC)
+    assert game is not None
     assert game.topic_name == 'Uno'
     assert bot.game_title(game) == 'Group › Uno'
 
@@ -151,6 +152,7 @@ async def test_a_game_without_a_known_topic_name_shows_the_topic_id():
 async def test_renaming_a_topic_renames_its_game():
     await bot.new_game(_topic_message(_user(1), '/new'), _context())
     game = gm.game_for_chat_topic(CHAT.id, TOPIC)
+    assert game is not None
 
     await bot.topic_edited(_topic_edited('Uno night'), _context())
     assert game.topic_name == 'Uno night'
@@ -169,6 +171,7 @@ async def test_a_rename_carries_over_to_later_games_in_the_topic():
     await bot.new_game(_topic_message(_user(1), '/new', topic_name='Uno'), _context())
 
     game = gm.game_for_chat_topic(CHAT.id, TOPIC)
+    assert game is not None
     assert game.topic_name == 'Uno nights'
     with db_session:
         assert Topic.select().count() == 1
@@ -237,6 +240,7 @@ async def test_game_selection_escapes_markup_in_the_topic_name():
         _topic_message(user, '/new', topic_name='UNO <cards>'), _context()
     )
     game = gm.game_for_chat_topic(CHAT.id, TOPIC)
+    assert game is not None
     gm.join_game(user, CHAT, thread_id=TOPIC)
     context = _context()
 

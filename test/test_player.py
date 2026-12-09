@@ -67,6 +67,13 @@ class Test(unittest.TestCase):
 
         self.assertEqual(p0, p2.next)
         self.assertEqual(p2, p0.next)
+        self.assertIs(p1.next, p1)
+        self.assertIs(p1.prev, p1)
+
+        # Leaving twice leaves the others alone.
+        p1.leave()
+        self.assertEqual(p0, p2.next)
+        self.assertEqual(p2, p0.next)
 
     def test_draw(self):
         p = Player(self.game, "Player 0")

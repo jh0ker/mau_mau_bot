@@ -279,6 +279,7 @@ async def kill_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
     assert message is not None
     chat = message.chat
     user = message.from_user
+    assert user is not None
     thread_id = get_thread_id(update)
     game = _game_in_chat(chat.id, thread_id)
 
@@ -322,6 +323,8 @@ async def join_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
     message = update.message
     assert message is not None
     chat = message.chat
+    user = message.from_user
+    assert user is not None
     thread_id = get_thread_id(update)
 
     if message.chat.type == 'private':
@@ -329,7 +332,7 @@ async def join_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     try:
-        gm.join_game(message.from_user, chat, thread_id=thread_id)
+        gm.join_game(user, chat, thread_id=thread_id)
 
     except LobbyClosedError:
         game = _game_in_chat(chat.id, thread_id)
@@ -376,7 +379,7 @@ async def join_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     # Success — confirm in the topic of the game the player just joined
-    player = gm.player_for_user_in_chat(message.from_user, chat, thread_id=thread_id)
+    player = gm.player_for_user_in_chat(user, chat, thread_id=thread_id)
     game_thread = player.game.thread_id if player else thread_id
     if player:
         logger.info("%s: %s joined", player.game, log_name(player.user))
@@ -396,6 +399,7 @@ async def leave_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
     assert message is not None
     chat = message.chat
     user = message.from_user
+    assert user is not None
     thread_id = get_thread_id(update)
 
     player = gm.player_for_user_in_chat(user, chat, thread_id=thread_id)
@@ -442,6 +446,7 @@ async def leave_game(update: Update, context: ContextTypes.DEFAULT_TYPE):
         start_player_countdown(game, context.job_queue)
 
     if game.started:
+        assert game.current_player is not None
         await send_async(
             context.bot,
             chat.id,
@@ -475,6 +480,7 @@ async def kick_player(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     chat = message.chat
     user = message.from_user
+    assert user is not None
     thread_id = get_thread_id(update)
     game = _game_in_chat(chat.id, thread_id)
 
@@ -505,7 +511,11 @@ async def kick_player(update: Update, context: ContextTypes.DEFAULT_TYPE):
         reply = message.reply_to_message
         # In a forum topic every plain message carries the topic's creation
         # message as reply_to_message; that is not a reply to a player.
-        if reply is not None and reply.forum_topic_created is None:
+        if (
+            reply is not None
+            and reply.forum_topic_created is None
+            and reply.from_user is not None
+        ):
             kicked = reply.from_user
             kicked_player = gm.player_for_user_in_chat(
                 kicked, chat, thread_id=thread_id
@@ -735,6 +745,7 @@ async def chat_migrated(update: Update, context: ContextTypes.DEFAULT_TYPE):
         new_chat.set_bot(context.bot)
     else:
         old_id = message.migrate_from_chat_id
+        assert old_id is not None
         new_chat = message.chat
 
     games = gm.games_in_chat(old_id)
@@ -1100,6 +1111,7 @@ async def skip_player(update: Update, context: ContextTypes.DEFAULT_TYPE):
     assert message is not None
     chat = message.chat
     user = message.from_user
+    assert user is not None
     thread_id = get_thread_id(update)
 
     player = gm.player_for_user_in_chat(user, chat, thread_id=thread_id)
@@ -1128,6 +1140,7 @@ async def skip_player(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     skipped_player = game.current_player
+    assert skipped_player is not None
 
     started = skipped_player.turn_started
     now = datetime.now()
@@ -1172,11 +1185,9 @@ async def reply_to_query(update: Update, context: ContextTypes.DEFAULT_TYPE):
         # Typing @bot by hand later should open the game used last.
         gm.userid_current[user_id] = player
         game = player.game
-    else:
-        game = None
-        add_no_game(results)
+        # A player is in the game, so it has a current player.
+        assert game.current_player is not None
 
-    if game is not None:
         # The game has not started.
         # The creator may change the game mode, other users just get a "game has not started" message.
         if not game.started:
@@ -1199,6 +1210,7 @@ async def reply_to_query(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 else:
                     add_pass(results, game)
 
+                assert game.last_card is not None
                 if game.last_card.special == c.DRAW_FOUR and game.draw_counter:
                     add_call_bluff(results, game)
 
@@ -1240,14 +1252,18 @@ async def reply_to_query(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         if len(gm.userid_players.get(user_id, ())) > 1:
             switch = _('Current game: {game}').format(game=game_title(game))
+    else:
+        add_no_game(results)
 
     # Re-encode every result_id as <game_id>:<base_id>:<anti_cheat> so the
     # UpdateProcessor can route ChosenInlineResult updates to the right game
     # lock and process_result can resolve the game directly. Non-game results
     # (no_game sentinel) are tagged with the pseudo game-id 'none' so the
     # decode contract stays uniform.
-    if game is not None:
-        encode_results_list(results, game_id=game.id, anti_cheat=player.anti_cheat)
+    if player is not None:
+        encode_results_list(
+            results, game_id=player.game.id, anti_cheat=player.anti_cheat
+        )
     else:
         encode_results_list(results, game_id=PSEUDO_GAME_ID, anti_cheat=0)
 
@@ -1375,6 +1391,7 @@ async def process_result(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await announce(context.bot, game, messages)
 
     if running:
+        assert game.current_player is not None
         nextplayer_message = __("Next player: {name}", multi=game.translate).format(
             name=display_name(game.current_player.user)
         )
