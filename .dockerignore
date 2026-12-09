@@ -11,3 +11,4 @@ data/
 stuff/
 test/
 chart/
+.ruff_cache
