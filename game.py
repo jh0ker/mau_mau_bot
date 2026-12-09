@@ -100,6 +100,7 @@ class Game:
 
     def turn(self):
         """Marks the turn as over and change the current player"""
+        assert self.current_player is not None
         self.current_player = self.current_player.next
         self.current_player.drew = False
         self.current_player.turn_started = datetime.now()
@@ -138,6 +139,7 @@ class Game:
             self.draw_counter += 2
         elif card.value == c.REVERSE:
             # Special rule for two players
+            assert self.current_player is not None
             if self.current_player == self.current_player.next.next:
                 self.turn()
             else:
@@ -151,5 +153,6 @@ class Game:
 
     def choose_color(self, color):
         """Carries out the color choosing and turns the game"""
+        assert self.last_card is not None
         self.last_card.color = color
         self.turn()

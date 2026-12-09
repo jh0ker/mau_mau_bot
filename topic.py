@@ -22,7 +22,7 @@ from pony.orm import PrimaryKey, Required
 from database import db
 
 
-class Topic(db.Entity):
+class Topic(db.Entity):  # ty: ignore[unsupported-base]  Pony's metaclass
     """The latest name of a forum topic that was renamed.
 
     Topics that were never renamed have no row; their name comes from the

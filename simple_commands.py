@@ -32,6 +32,8 @@ from utils import send_async
 @user_locale
 async def help_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Handler for the /help command"""
+    message = update.message
+    assert message is not None
     help_text = _(
         "Follow these steps:\n\n"
         "1. Add this bot to a group\n"
@@ -72,20 +74,20 @@ async def help_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     await send_async(
         context.bot,
-        update.message.chat_id,
+        message.chat_id,
         text=help_text,
         parse_mode=ParseMode.HTML,
         disable_web_page_preview=True,
-        message_thread_id=topic_id(update.message),
+        message_thread_id=topic_id(message),
     )
-    await send_promotion(
-        update.effective_chat, message_thread_id=topic_id(update.message)
-    )
+    await send_promotion(update.effective_chat, message_thread_id=topic_id(message))
 
 
 @user_locale
 async def modes(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Handler for the /modes command"""
+    message = update.message
+    assert message is not None
     modes_explanation = _(
         "This UNO bot has four game modes: Classic, Sanic, Wild and Text.\n\n"
         " 🎻 The Classic mode uses the conventional UNO deck and there is no auto skip.\n"
@@ -97,17 +99,19 @@ async def modes(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
     await send_async(
         context.bot,
-        update.message.chat_id,
+        message.chat_id,
         text=modes_explanation,
         parse_mode=ParseMode.HTML,
         disable_web_page_preview=True,
-        message_thread_id=topic_id(update.message),
+        message_thread_id=topic_id(message),
     )
 
 
 @user_locale
 async def source(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Handler for the /source command"""
+    message = update.message
+    assert message is not None
     source_text = _(
         "This bot is Free Software and licensed under the AGPL. "
         "The code is available here: \n"
@@ -125,29 +129,34 @@ async def source(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     await send_async(
         context.bot,
-        update.message.chat_id,
+        message.chat_id,
         text=source_text + '\n' + attributions,
         parse_mode=ParseMode.HTML,
         disable_web_page_preview=True,
-        message_thread_id=topic_id(update.message),
+        message_thread_id=topic_id(message),
     )
 
 
 @user_locale
 async def news(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Handler for the /news command"""
+    message = update.message
+    assert message is not None
     await send_async(
         context.bot,
-        update.message.chat_id,
+        message.chat_id,
         text=_("All news here: https://telegram.me/unobotnews"),
         disable_web_page_preview=True,
-        message_thread_id=topic_id(update.message),
+        message_thread_id=topic_id(message),
     )
 
 
 @user_locale
 async def stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    user = update.message.from_user
+    message = update.message
+    assert message is not None
+    user = message.from_user
+    assert user is not None
     with db_session:
         us = UserSetting.get(id=user.id)
         if not us or not us.stats:
@@ -161,12 +170,12 @@ async def stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if no_stats:
         await send_async(
             context.bot,
-            update.message.chat_id,
+            message.chat_id,
             text=_(
                 "You did not enable statistics. Use /settings in "
                 "a private chat with the bot to enable them."
             ),
-            message_thread_id=topic_id(update.message),
+            message_thread_id=topic_id(message),
         )
     else:
         stats_text = []
@@ -193,9 +202,9 @@ async def stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         await send_async(
             context.bot,
-            update.message.chat_id,
+            message.chat_id,
             text='\n'.join(stats_text),
-            message_thread_id=topic_id(update.message),
+            message_thread_id=topic_id(message),
         )
 
 

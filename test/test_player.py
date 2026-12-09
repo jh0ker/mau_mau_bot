@@ -25,7 +25,7 @@ from player import Player
 
 
 class Test(unittest.TestCase):
-    game = None
+    game: Game
 
     def setUp(self):
         self.game = Game(None)

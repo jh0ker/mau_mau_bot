@@ -55,10 +55,6 @@ async def end_idle_games(context: ContextTypes.DEFAULT_TYPE):
 
 
 class Countdown:
-    player = None
-    job_queue = None
-    locales = None
-
     def __init__(self, player, job_queue, locales=None):
         self.player = player
         self.job_queue = job_queue
@@ -301,9 +297,13 @@ async def skip_job(context: ContextTypes.DEFAULT_TYPE):
 
     Runs outside the update flow, so it takes the game's lock itself.
     """
-    player = context.job.data.player
+    job = context.job
+    assert job is not None
+    data = job.data
+    assert isinstance(data, Countdown)
+    player = data.player
     game = player.game
-    job_queue = context.job.data.job_queue
+    job_queue = data.job_queue
 
     # Late import to avoid an import cycle at module load.
     from shared_vars import update_processor
@@ -313,11 +313,11 @@ async def skip_job(context: ContextTypes.DEFAULT_TYPE):
         # or the turn already passed while this job waited for the lock.
         if (
             not game_is_running(game)
-            or context.job != game.job
+            or job != game.job
             or game.current_player is not player
         ):
             return
-        with locale_stack(context.job.data.locales):
+        with locale_stack(data.locales):
             messages = do_skip(player)
             if game_is_running(game):
                 start_player_countdown(game, job_queue)

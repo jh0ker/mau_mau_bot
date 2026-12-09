@@ -23,8 +23,8 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
+from typing import Any
 
-from telegram import Update
 from telegram.ext import BaseUpdateProcessor
 
 from result_id import PSEUDO_GAME_ID, decode_result_id
@@ -140,7 +140,7 @@ class UnoUpdateProcessor(BaseUpdateProcessor):
         return None
 
     async def do_process_update(
-        self, update: Update, coroutine: Awaitable[None]
+        self, update: object, coroutine: Awaitable[Any]
     ) -> None:
         # Runs inside the base class's concurrency slot, so an update waiting
         # for a busy chat holds a slot while it waits. max_concurrent_updates

@@ -32,6 +32,7 @@ from utils import error
 class _FakeContext:
     def __init__(self, exc):
         self.error = exc
+        self.job = None
 
 
 @pytest.mark.asyncio

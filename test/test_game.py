@@ -40,6 +40,7 @@ def test_first_card_is_not_also_in_the_discard_pile(mode, size):
     for player in players:
         player.draw_first_hand()
 
+    assert game.last_card is not None
     assert not game.last_card.special
     assert game.deck.graveyard
     assert all(card.special for card in game.deck.graveyard)

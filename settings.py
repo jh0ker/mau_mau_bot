@@ -31,22 +31,26 @@ from utils import send_async
 
 @user_locale
 async def show_settings(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    chat = update.message.chat
+    message = update.message
+    assert message is not None
+    chat = message.chat
 
-    if update.message.chat.type != 'private':
+    if message.chat.type != 'private':
         await send_async(
             context.bot,
             chat.id,
             text=_("Please edit your settings in a private chat with the bot."),
-            message_thread_id=topic_id(update.message),
+            message_thread_id=topic_id(message),
         )
         return
 
+    user = message.from_user
+    assert user is not None
     with db_session:
-        us = UserSetting.get(id=update.message.from_user.id)
+        us = UserSetting.get(id=user.id)
 
         if not us:
-            us = UserSetting(id=update.message.from_user.id)
+            us = UserSetting(id=user.id)
 
         if not us.stats:
             stats = '📊' + ' ' + _("Enable statistics")
@@ -59,14 +63,18 @@ async def show_settings(update: Update, context: ContextTypes.DEFAULT_TYPE):
         chat.id,
         text='🔧' + ' ' + _("Settings"),
         reply_markup=ReplyKeyboardMarkup(keyboard=kb, one_time_keyboard=True),
-        message_thread_id=topic_id(update.message),
+        message_thread_id=topic_id(message),
     )
 
 
 @user_locale
 async def kb_select(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    chat = update.message.chat
-    user = update.message.from_user
+    message = update.message
+    assert message is not None
+    chat = message.chat
+    user = message.from_user
+    assert user is not None
+    assert context.match is not None
     option = context.match[1]
 
     if option == '📊':
@@ -77,7 +85,7 @@ async def kb_select(update: Update, context: ContextTypes.DEFAULT_TYPE):
             context.bot,
             chat.id,
             text=_("Enabled statistics!"),
-            message_thread_id=topic_id(update.message),
+            message_thread_id=topic_id(message),
         )
 
     elif option == '🌍':
@@ -90,7 +98,7 @@ async def kb_select(update: Update, context: ContextTypes.DEFAULT_TYPE):
             chat.id,
             text=_("Select locale"),
             reply_markup=ReplyKeyboardMarkup(keyboard=kb, one_time_keyboard=True),
-            message_thread_id=topic_id(update.message),
+            message_thread_id=topic_id(message),
         )
 
     elif option == '❌':
@@ -104,14 +112,18 @@ async def kb_select(update: Update, context: ContextTypes.DEFAULT_TYPE):
             context.bot,
             chat.id,
             text=_("Deleted and disabled statistics!"),
-            message_thread_id=topic_id(update.message),
+            message_thread_id=topic_id(message),
         )
 
 
 @user_locale
 async def locale_select(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    chat = update.message.chat
-    user = update.message.from_user
+    message = update.message
+    assert message is not None
+    chat = message.chat
+    user = message.from_user
+    assert user is not None
+    assert context.match is not None
     option = context.match[1]
 
     if option in available_locales:
@@ -124,7 +136,7 @@ async def locale_select(update: Update, context: ContextTypes.DEFAULT_TYPE):
             context.bot,
             chat.id,
             text=_("Set locale!"),
-            message_thread_id=topic_id(update.message),
+            message_thread_id=topic_id(message),
         )
         _.pop()
 
