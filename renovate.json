@@ -29,13 +29,19 @@
       ],
       "separateMultipleMinor": true,
       "separateMinorPatch": true
+    },
+    {
+      "description": "Disable updates for JuniorJPDJ/containers docker-parallel-multiarch-build reusable workflow",
+      "matchDepNames": ["JuniorJPDJ/containers"],
+      "matchManagers": ["github-actions"],
+      "enabled": false
     }
   ],
   "ignoreDeps": [
     "ghcr.io/jh0ker/mau_mau_bot",
     "ghcr.io/juniorjpdj/mau_mau_bot"
   ],
-  "baseBranches": [
+  "baseBranchPatterns": [
     "master"
   ],
   "forkProcessing": "enabled"
