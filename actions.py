@@ -271,11 +271,11 @@ def do_play_card(player: Player, card_id: str) -> list[str]:
         except NotEnoughPlayersError:
             messages.append(__("Game ended!", multi=game.translate))
 
-            assert game.current_player is not None
+            # A skip or reverse can hand the turn back to the winner, so
+            # the last player is not always the current one.
+            last = next(p for p in game.players if p is not player)
             with db_session:
-                us2: UserSetting | None = UserSetting.get(
-                    id=game.current_player.user.id
-                )
+                us2: UserSetting | None = UserSetting.get(id=last.user.id)
                 if us2 and us2.stats:
                     us2.games_played = (us2.games_played or 0) + 1
 
