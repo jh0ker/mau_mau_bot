@@ -25,6 +25,7 @@ from telegram import Chat, User
 from telegram.error import BadRequest, Forbidden
 
 import bot
+import card as c
 import internationalization
 import simple_commands
 import utils
@@ -199,6 +200,60 @@ async def test_current_player_may_skip_themselves_and_the_timer_is_rearmed():
     assert game.current_player is not current
     assert 'reduced' in context.bot.sent[0]
     assert len(context.job_queue.scheduled) == 1
+
+
+def _choosing_after_draw_four(game):
+    """The current player, who is not the creator, plays a +4 and has
+    not chosen a color yet."""
+    while game.current_player.user.id == CREATOR.id:
+        game.turn()
+    chooser = game.current_player
+    game.last_card = c.Card(c.RED, c.FIVE)
+    game.draw_counter = 0
+    # A separate object, as do_play_card builds one from the result id.
+    chooser.cards.append(c.Card(None, None, c.DRAW_FOUR))
+    chooser.play(c.Card(None, None, c.DRAW_FOUR))
+    assert game.choosing_color
+    return chooser
+
+
+@pytest.mark.asyncio
+async def test_skip_during_the_color_choice_picks_a_color_and_passes_on_the_draw_four():
+    game = _started(_user(2), _user(3))
+    chooser = _choosing_after_draw_four(game)
+    hand = len(chooser.cards)
+    context = _context()
+
+    await bot.skip_player(_message_update(chooser.user), context)
+
+    assert game.current_player is not chooser
+    assert not game.choosing_color
+    assert game.last_card.color in c.COLORS
+    assert game.draw_counter == 4
+    assert len(chooser.cards) == hand + 1
+    assert any('No color was chosen' in text for text in context.bot.sent)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('how', ['leave', 'kick', 'left the group'])
+async def test_leaving_during_the_color_choice_picks_a_color(how):
+    game = _started(_user(2), _user(3))
+    chooser = _choosing_after_draw_four(game)
+    context = _context()
+
+    if how == 'leave':
+        await bot.leave_game(_message_update(chooser.user), context)
+    elif how == 'kick':
+        reply = SimpleNamespace(from_user=chooser.user, forum_topic_created=None)
+        await bot.kick_player(_message_update(CREATOR, reply_to=reply), context)
+    else:
+        await bot.remove_departed_player(context, game, chooser.user)
+
+    assert chooser.user.id not in _ids(game)
+    assert not game.choosing_color
+    assert game.last_card.color in c.COLORS
+    assert game.draw_counter == 4
+    assert any('No color was chosen' in text for text in context.bot.sent)
 
 
 @pytest.mark.asyncio

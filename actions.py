@@ -18,7 +18,14 @@ from internationalization import __, game_locale_stack, locale_stack
 from promotions import send_promotion
 from shared_vars import gm
 from user_setting import UserSetting
-from utils import display_name, fire_and_forget, game_is_running, log_name, send_async
+from utils import (
+    display_color_group,
+    display_name,
+    fire_and_forget,
+    game_is_running,
+    log_name,
+    send_async,
+)
 
 if TYPE_CHECKING:
     from game import Game
@@ -94,6 +101,19 @@ def deck_messages(game: Game, decks_before: int) -> list[str]:
     ]
 
 
+def random_color_messages(game: Game, was_choosing: bool) -> list[str]:
+    """A notice if the turn passed before the player chose a color."""
+    if not was_choosing:
+        return []
+    assert game.last_card is not None and game.last_card.color is not None
+    return [
+        __(
+            "No color was chosen, so I picked {color}.",
+            multi=game.translate,
+        ).format(color=display_color_group(game.last_card.color, game))
+    ]
+
+
 def no_cards_message(game: Game) -> str:
     return __(
         "There are no more cards in the deck. This game already uses the "
@@ -135,17 +155,22 @@ def do_skip(player: Player) -> list[str]:
     game = player.game
     skipped_player = game.current_player
     assert skipped_player is not None
+    was_choosing = game.choosing_color
 
     if skipped_player.waiting_time > 0:
         skipped_player.anti_cheat += 1
         skipped_player.waiting_time -= TIME_REMOVAL_AFTER_SKIP
         skipped_player.waiting_time = max(skipped_player.waiting_time, 0)
 
+        # A +4 the skipped player just played is for the next player.
+        pending = game.draw_counter if was_choosing else 0
+        game.draw_counter -= pending
         decks_before = game.deck.decks
         try:
             skipped_player.draw()
         except DeckEmptyError:
             pass
+        game.draw_counter += pending
 
         game.turn()
         assert game.current_player is not None
@@ -155,17 +180,21 @@ def do_skip(player: Player) -> list[str]:
             log_name(skipped_player.user),
             skipped_player.waiting_time,
         )
-        return deck_messages(game, decks_before) + [
-            __(
-                "Waiting time to skip this player has "
-                "been reduced to {time} seconds.\n"
-                "Next player: {name}",
-                multi=game.translate,
-            ).format(
-                time=skipped_player.waiting_time,
-                name=display_name(game.current_player.user),
-            )
-        ]
+        return (
+            deck_messages(game, decks_before)
+            + random_color_messages(game, was_choosing)
+            + [
+                __(
+                    "Waiting time to skip this player has "
+                    "been reduced to {time} seconds.\n"
+                    "Next player: {name}",
+                    multi=game.translate,
+                ).format(
+                    time=skipped_player.waiting_time,
+                    name=display_name(game.current_player.user),
+                )
+            ]
+        )
 
     try:
         gm.leave_game(skipped_player.user, game.chat, thread_id=game.thread_id)
@@ -184,7 +213,7 @@ def do_skip(player: Player) -> list[str]:
         "%s: %s ran out of time and was removed", game, log_name(skipped_player.user)
     )
     assert game.current_player is not None
-    return [
+    return random_color_messages(game, was_choosing) + [
         __(
             "{name1} ran out of time "
             "and has been removed from the game!\n"

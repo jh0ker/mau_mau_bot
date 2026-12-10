@@ -16,6 +16,7 @@
 
 
 import logging
+import random
 import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
@@ -107,8 +108,13 @@ class Game:
         self.reversed = not self.reversed
 
     def turn(self) -> None:
-        """Marks the turn as over and change the current player"""
+        """Marks the turn as over and change the current player.
+        If the player left or ran out of time before choosing a color,
+        a random one is picked."""
         assert self.current_player is not None
+        if self.choosing_color:
+            assert self.last_card is not None
+            self.last_card.color = random.choice(c.COLORS)
         self.current_player = self.current_player.next
         self.current_player.drew = False
         self.current_player.turn_started = datetime.now()
@@ -163,4 +169,5 @@ class Game:
         """Carries out the color choosing and turns the game"""
         assert self.last_card is not None
         self.last_card.color = color
+        self.choosing_color = False
         self.turn()
