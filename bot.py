@@ -1385,8 +1385,7 @@ async def reply_to_query(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                 else:
                     add_pass(results, game)
 
-                assert game.last_card is not None
-                if game.last_card.special == c.DRAW_FOUR and game.draw_counter:
+                if game.bluff_target() is not None:
                     add_call_bluff(results, game)
 
                 playable = player.playable_cards()

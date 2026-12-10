@@ -60,6 +60,8 @@ class Game:
         self.lobby_message_id: int | None = None
         self.owner: list[int] = list(ADMIN_LIST) if ADMIN_LIST else []
         self.last_activity = datetime.now()
+        # Who played the last +4, the target of a bluff call
+        self.draw_four_player: Player | None = None
 
         self.deck = Deck()
 
@@ -81,6 +83,18 @@ class Game:
             players.append(itplayer)
             itplayer = itplayer.next
         return players
+
+    def bluff_target(self) -> Player | None:
+        """The player a bluff call would go to: whoever played the +4 the
+        current player has to answer, if they are still in the game."""
+        if (
+            self.last_card is None
+            or self.last_card.special != c.DRAW_FOUR
+            or self.draw_counter == 0
+            or self.draw_four_player not in self.players
+        ):
+            return None
+        return self.draw_four_player
 
     def start(self) -> None:
         if self.mode == None or self.mode != "wild":

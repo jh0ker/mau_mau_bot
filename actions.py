@@ -141,8 +141,7 @@ def is_action_allowed(game: Game, player: Player, action: str) -> bool:
     if action == 'pass':
         return player.drew
     if action == 'call_bluff':
-        assert game.last_card is not None
-        return game.last_card.special == c.DRAW_FOUR and game.draw_counter > 0
+        return game.bluff_target() is not None
     try:
         card = c.from_str(action)
     except ValueError:
@@ -307,20 +306,23 @@ def do_draw(player: Player) -> list[str]:
 
 
 def do_call_bluff(player: Player) -> list[str]:
-    """Resolve a bluff call against the previous player. Returns the messages."""
+    """Resolve a bluff call against the player who played the +4.
+    Returns the messages."""
     game = player.game
+    target = game.bluff_target()
+    assert target is not None
     decks_before = game.deck.decks
     messages: list[str] = []
 
-    if player.prev.bluffing:
+    if target.bluffing:
         messages.append(
             __("Bluff called! Giving 4 cards to {name}", multi=game.translate).format(
-                name=player.prev.user.first_name
+                name=target.user.first_name
             )
         )
 
         try:
-            player.prev.draw()
+            target.draw()
         except DeckEmptyError:
             messages.append(no_cards_message(game))
 
@@ -329,7 +331,7 @@ def do_call_bluff(player: Player) -> list[str]:
         messages.append(
             __(
                 "{name1} didn't bluff! Giving 6 cards to {name2}", multi=game.translate
-            ).format(name1=player.prev.user.first_name, name2=player.user.first_name)
+            ).format(name1=target.user.first_name, name2=player.user.first_name)
         )
         try:
             player.draw()
