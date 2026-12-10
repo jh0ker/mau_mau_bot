@@ -62,6 +62,7 @@ from actions import (
     end_game,
     end_idle_games,
     is_action_allowed,
+    random_color_messages,
     start_player_countdown,
 )
 from config import (
@@ -547,6 +548,7 @@ async def leave_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
 
     game = player.game
     was_current = player is game.current_player
+    was_choosing = was_current and game.choosing_color
 
     try:
         gm.leave_game(user, chat, thread_id=thread_id)
@@ -578,6 +580,7 @@ async def leave_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
 
     if game.started:
         assert game.current_player is not None
+        await announce(context.bot, game, random_color_messages(game, was_choosing))
         await send_async(
             context.bot,
             chat.id,
@@ -652,6 +655,7 @@ async def kick_player(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                 kicked, chat, thread_id=thread_id
             )
             was_current = kicked_player is game.current_player
+            was_choosing = was_current and game.choosing_color
 
             try:
                 gm.leave_game(kicked, chat, thread_id=thread_id)
@@ -700,6 +704,7 @@ async def kick_player(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                 ),
                 message_thread_id=game.thread_id,
             )
+            await announce(context.bot, game, random_color_messages(game, was_choosing))
 
         else:
             await send_async(
@@ -905,6 +910,7 @@ async def remove_departed_player(
     if player is None:
         return
     was_current = player is game.current_player
+    was_choosing = was_current and game.choosing_color
 
     try:
         gm.leave_game(user, chat, thread_id=game.thread_id)
@@ -929,6 +935,7 @@ async def remove_departed_player(
         ),
         message_thread_id=game.thread_id,
     )
+    await announce(context.bot, game, random_color_messages(game, was_choosing))
 
     if game.started and was_current:
         start_player_countdown(game, context.job_queue)
@@ -1378,8 +1385,7 @@ async def reply_to_query(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                 else:
                     add_pass(results, game)
 
-                assert game.last_card is not None
-                if game.last_card.special == c.DRAW_FOUR and game.draw_counter:
+                if game.bluff_target() is not None:
                     add_call_bluff(results, game)
 
                 playable = player.playable_cards()

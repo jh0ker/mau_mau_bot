@@ -71,6 +71,25 @@ def test_winning_counts_from_null_counters():
     assert _counters(player.user.id) == (1, 1, 1)
 
 
+@pytest.mark.asyncio  # ending the game starts a background task
+@pytest.mark.parametrize(('value', 'base'), [(c.SKIP, 9131), (c.REVERSE, 9141)])
+async def test_a_two_player_win_with_a_skip_or_reverse_counts_one_game_each(
+    value, base
+):
+    game = _started_game(base, base + 1)
+    winner = game.current_player
+    assert winner is not None
+    loser = winner.next
+    winner.cards = [c.Card(c.RED, value)]
+    _null_stats_row(winner.user.id)
+    _null_stats_row(loser.user.id)
+
+    do_play_card(winner, str(winner.cards[0]))
+
+    assert _counters(winner.user.id) == (1, 1, 1)
+    assert _counters(loser.user.id) == (None, 1, None)
+
+
 @pytest.mark.asyncio
 async def test_stats_shows_null_counters_as_zero(monkeypatch):
     send = AsyncMock()

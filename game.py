@@ -16,6 +16,7 @@
 
 
 import logging
+import random
 import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
@@ -59,6 +60,8 @@ class Game:
         self.lobby_message_id: int | None = None
         self.owner: list[int] = list(ADMIN_LIST) if ADMIN_LIST else []
         self.last_activity = datetime.now()
+        # Who played the last +4, the target of a bluff call
+        self.draw_four_player: Player | None = None
 
         self.deck = Deck()
 
@@ -80,6 +83,18 @@ class Game:
             players.append(itplayer)
             itplayer = itplayer.next
         return players
+
+    def bluff_target(self) -> Player | None:
+        """The player a bluff call would go to: whoever played the +4 the
+        current player has to answer, if they are still in the game."""
+        if (
+            self.last_card is None
+            or self.last_card.special != c.DRAW_FOUR
+            or self.draw_counter == 0
+            or self.draw_four_player not in self.players
+        ):
+            return None
+        return self.draw_four_player
 
     def start(self) -> None:
         if self.mode == None or self.mode != "wild":
@@ -107,8 +122,13 @@ class Game:
         self.reversed = not self.reversed
 
     def turn(self) -> None:
-        """Marks the turn as over and change the current player"""
+        """Marks the turn as over and change the current player.
+        If the player left or ran out of time before choosing a color,
+        a random one is picked."""
         assert self.current_player is not None
+        if self.choosing_color:
+            assert self.last_card is not None
+            self.last_card.color = random.choice(c.COLORS)
         self.current_player = self.current_player.next
         self.current_player.drew = False
         self.current_player.turn_started = datetime.now()
@@ -163,4 +183,5 @@ class Game:
         """Carries out the color choosing and turns the game"""
         assert self.last_card is not None
         self.last_card.color = color
+        self.choosing_color = False
         self.turn()

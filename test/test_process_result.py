@@ -296,6 +296,52 @@ async def test_bluff_call_against_a_real_bluff_returns_the_cards():
     assert context.bot.sent[0].startswith('Bluff called!')
 
 
+async def _bluffed_draw_four(game):
+    """The current player bluffs with a +4 and picks blue. Returns them."""
+    bluffer = game.current_player
+    bluffer.cards = [c.Card(c.RED, '9'), c.Card(None, None, c.DRAW_FOUR)]
+    await _act(bluffer, c.DRAW_FOUR)
+    await _act(bluffer, c.BLUE)
+    assert bluffer.bluffing is True
+    return bluffer
+
+
+@pytest.mark.asyncio
+async def test_bluff_call_after_a_late_join_goes_to_the_draw_four_player():
+    game = _started_game(_user(1), _user(2), _user(3))
+    game.open = True
+    bluffer = await _bluffed_draw_four(game)
+    following = game.current_player
+    # A late joiner sits down right before the current player.
+    gm.join_game(_user(4), CHAT)
+    newcomer = following.prev
+    assert newcomer is not bluffer
+    before_bluffer, before_newcomer = len(bluffer.cards), len(newcomer.cards)
+
+    context = await _act(following, 'call_bluff')
+
+    assert len(bluffer.cards) == before_bluffer + 4
+    assert len(newcomer.cards) == before_newcomer
+    assert context.bot.sent[0].startswith('Bluff called!')
+
+
+@pytest.mark.asyncio
+async def test_no_bluff_call_once_the_draw_four_player_left():
+    game = _started_game(_user(1), _user(2), _user(3), _user(4))
+    bluffer = await _bluffed_draw_four(game)
+    following = game.current_player
+    gm.leave_game(bluffer.user, CHAT)
+    hand = len(following.cards)
+
+    context = await _act(following, 'call_bluff')
+
+    assert game.bluff_target() is None
+    assert game.current_player is following
+    assert game.draw_counter == 4
+    assert len(following.cards) == hand
+    assert context.bot.sent == []
+
+
 @pytest.mark.asyncio
 async def test_result_for_an_ended_game_tells_the_user_by_direct_message():
     game = _started_game(_user(1), _user(2), _user(3))

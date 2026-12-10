@@ -132,6 +132,7 @@ def test_a_called_bluff_that_adds_a_set_says_so():
     game = _game()
     bluffer = game.current_player
     bluffer.bluffing = True
+    game.draw_four_player = bluffer
     game.last_card = c.Card(None, None, special=c.DRAW_FOUR)
     game.draw_counter = 4
     _empty_the_deck(game)

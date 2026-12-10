@@ -18,7 +18,14 @@ from internationalization import __, game_locale_stack, locale_stack
 from promotions import send_promotion
 from shared_vars import gm
 from user_setting import UserSetting
-from utils import display_name, fire_and_forget, game_is_running, log_name, send_async
+from utils import (
+    display_color_group,
+    display_name,
+    fire_and_forget,
+    game_is_running,
+    log_name,
+    send_async,
+)
 
 if TYPE_CHECKING:
     from game import Game
@@ -94,6 +101,19 @@ def deck_messages(game: Game, decks_before: int) -> list[str]:
     ]
 
 
+def random_color_messages(game: Game, was_choosing: bool) -> list[str]:
+    """A notice if the turn passed before the player chose a color."""
+    if not was_choosing:
+        return []
+    assert game.last_card is not None and game.last_card.color is not None
+    return [
+        __(
+            "No color was chosen, so I picked {color}.",
+            multi=game.translate,
+        ).format(color=display_color_group(game.last_card.color, game))
+    ]
+
+
 def no_cards_message(game: Game) -> str:
     return __(
         "There are no more cards in the deck. This game already uses the "
@@ -121,8 +141,7 @@ def is_action_allowed(game: Game, player: Player, action: str) -> bool:
     if action == 'pass':
         return player.drew
     if action == 'call_bluff':
-        assert game.last_card is not None
-        return game.last_card.special == c.DRAW_FOUR and game.draw_counter > 0
+        return game.bluff_target() is not None
     try:
         card = c.from_str(action)
     except ValueError:
@@ -135,17 +154,22 @@ def do_skip(player: Player) -> list[str]:
     game = player.game
     skipped_player = game.current_player
     assert skipped_player is not None
+    was_choosing = game.choosing_color
 
     if skipped_player.waiting_time > 0:
         skipped_player.anti_cheat += 1
         skipped_player.waiting_time -= TIME_REMOVAL_AFTER_SKIP
         skipped_player.waiting_time = max(skipped_player.waiting_time, 0)
 
+        # A +4 the skipped player just played is for the next player.
+        pending = game.draw_counter if was_choosing else 0
+        game.draw_counter -= pending
         decks_before = game.deck.decks
         try:
             skipped_player.draw()
         except DeckEmptyError:
             pass
+        game.draw_counter += pending
 
         game.turn()
         assert game.current_player is not None
@@ -155,17 +179,21 @@ def do_skip(player: Player) -> list[str]:
             log_name(skipped_player.user),
             skipped_player.waiting_time,
         )
-        return deck_messages(game, decks_before) + [
-            __(
-                "Waiting time to skip this player has "
-                "been reduced to {time} seconds.\n"
-                "Next player: {name}",
-                multi=game.translate,
-            ).format(
-                time=skipped_player.waiting_time,
-                name=display_name(game.current_player.user),
-            )
-        ]
+        return (
+            deck_messages(game, decks_before)
+            + random_color_messages(game, was_choosing)
+            + [
+                __(
+                    "Waiting time to skip this player has "
+                    "been reduced to {time} seconds.\n"
+                    "Next player: {name}",
+                    multi=game.translate,
+                ).format(
+                    time=skipped_player.waiting_time,
+                    name=display_name(game.current_player.user),
+                )
+            ]
+        )
 
     try:
         gm.leave_game(skipped_player.user, game.chat, thread_id=game.thread_id)
@@ -184,7 +212,7 @@ def do_skip(player: Player) -> list[str]:
         "%s: %s ran out of time and was removed", game, log_name(skipped_player.user)
     )
     assert game.current_player is not None
-    return [
+    return random_color_messages(game, was_choosing) + [
         __(
             "{name1} ran out of time "
             "and has been removed from the game!\n"
@@ -242,11 +270,11 @@ def do_play_card(player: Player, card_id: str) -> list[str]:
         except NotEnoughPlayersError:
             messages.append(__("Game ended!", multi=game.translate))
 
-            assert game.current_player is not None
+            # A skip or reverse can hand the turn back to the winner, so
+            # the last player is not always the current one.
+            last = next(p for p in game.players if p is not player)
             with db_session:
-                us2: UserSetting | None = UserSetting.get(
-                    id=game.current_player.user.id
-                )
+                us2: UserSetting | None = UserSetting.get(id=last.user.id)
                 if us2 and us2.stats:
                     us2.games_played = (us2.games_played or 0) + 1
 
@@ -278,20 +306,23 @@ def do_draw(player: Player) -> list[str]:
 
 
 def do_call_bluff(player: Player) -> list[str]:
-    """Resolve a bluff call against the previous player. Returns the messages."""
+    """Resolve a bluff call against the player who played the +4.
+    Returns the messages."""
     game = player.game
+    target = game.bluff_target()
+    assert target is not None
     decks_before = game.deck.decks
     messages: list[str] = []
 
-    if player.prev.bluffing:
+    if target.bluffing:
         messages.append(
             __("Bluff called! Giving 4 cards to {name}", multi=game.translate).format(
-                name=player.prev.user.first_name
+                name=target.user.first_name
             )
         )
 
         try:
-            player.prev.draw()
+            target.draw()
         except DeckEmptyError:
             messages.append(no_cards_message(game))
 
@@ -300,7 +331,7 @@ def do_call_bluff(player: Player) -> list[str]:
         messages.append(
             __(
                 "{name1} didn't bluff! Giving 6 cards to {name2}", multi=game.translate
-            ).format(name1=player.prev.user.first_name, name2=player.user.first_name)
+            ).format(name1=target.user.first_name, name2=player.user.first_name)
         )
         try:
             player.draw()

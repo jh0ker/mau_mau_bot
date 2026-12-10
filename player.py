@@ -133,6 +133,7 @@ class Player:
         if card.special == c.DRAW_FOUR:
             # You may only play a +4 if you have no card of the current color
             self.bluffing = self._holds_matching_color()
+            self.game.draw_four_player = self
         self.cards.remove(card)
         self.game.play_card(card)
 
