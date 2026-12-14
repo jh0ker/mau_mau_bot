@@ -17,6 +17,7 @@
 
 """Defines helper functions to build the inline result list"""
 
+import html
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
@@ -24,10 +25,12 @@ from telegram import (
     InlineQueryResult,
     InlineQueryResultArticle,
     InputTextMessageContent,
+    LinkPreviewOptions,
 )
 from telegram import (
     InlineQueryResultCachedSticker as Sticker,
 )
+from telegram.constants import ParseMode
 
 import card as c
 from internationalization import _, __
@@ -215,29 +218,65 @@ def add_call_bluff(results: list[InlineQueryResult], game: Game) -> None:
     )
 
 
+INVISIBLE_CHAR = "\u2062"  # U+2062 Invisible Times for hidden link preview anchor
+
+
+def _card_played_text(card: Card) -> str:
+    return "Card Played: {card}".format(
+        card=repr(card)
+        .replace('Draw Four', '+4')
+        .replace('Draw', '+2')
+        .replace('Colorchooser', 'Color Chooser')
+    )
+
+
+def _card_link_preview_content(card: Card) -> InputTextMessageContent:
+    preview_url = c.link_preview_url(card)
+    text = (
+        f'<a href="{preview_url}">{INVISIBLE_CHAR}</a>'
+        f'{html.escape(_card_played_text(card))}'
+    )
+    return InputTextMessageContent(
+        message_text=text,
+        parse_mode=ParseMode.HTML,
+        link_preview_options=LinkPreviewOptions(
+            is_disabled=False,
+            url=preview_url,
+            prefer_large_media=True,
+        ),
+    )
+
+
 def add_card(
-    game: Game, card: Card, results: list[InlineQueryResult], can_play: bool
+    game: Game,
+    card: Card,
+    results: list[InlineQueryResult],
+    can_play: bool,
+    link_preview: bool = False,
 ) -> None:
     """Add an option that represents a card"""
 
     if can_play:
-        if game.mode != "text":
-            results.append(Sticker(str(card), sticker_file_id=c.STICKERS[str(card)]))
         if game.mode == "text":
             results.append(
                 Sticker(
                     str(card),
                     sticker_file_id=c.STICKERS[str(card)],
                     input_message_content=InputTextMessageContent(
-                        "Card Played: {card}".format(
-                            card=repr(card)
-                            .replace('Draw Four', '+4')
-                            .replace('Draw', '+2')
-                            .replace('Colorchooser', 'Color Chooser')
-                        )
+                        _card_played_text(card)
                     ),
                 )
             )
+        elif link_preview:
+            results.append(
+                Sticker(
+                    str(card),
+                    sticker_file_id=c.STICKERS[str(card)],
+                    input_message_content=_card_link_preview_content(card),
+                )
+            )
+        else:
+            results.append(Sticker(str(card), sticker_file_id=c.STICKERS[str(card)]))
     else:
         results.append(
             Sticker(
