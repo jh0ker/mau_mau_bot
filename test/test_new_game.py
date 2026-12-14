@@ -49,7 +49,9 @@ class FakeBot:
     async def answer_callback_query(self, query_id, text=None, show_alert=False):
         self.alerts.append(text)
 
-    async def edit_message_text(self, chat_id, message_id, text, reply_markup=None):
+    async def edit_message_text(
+        self, chat_id, message_id, text, reply_markup=None, **kwargs
+    ):
         self.edits.append((message_id, text, reply_markup))
 
     async def edit_message_reply_markup(self, chat_id, message_id, reply_markup=None):

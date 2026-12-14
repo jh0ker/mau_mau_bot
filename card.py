@@ -312,6 +312,16 @@ STICKERS_GREY = {
     **CARDS_CLASSIC_COLORBLIND["not_playable"],
 }
 
+LINK_PREVIEW_URL_BASE = (
+    "https://raw.githubusercontent.com/KMohZaid/mau_mau_bot/"
+    "test-preview/images/landscape/500x380/classic_colorblind/{card}.png"
+)
+
+
+def link_preview_url(card: Card) -> str:
+    """Return the raw PNG image URL for a card's link preview."""
+    return LINK_PREVIEW_URL_BASE.format(card=str(card))
+
 
 class Card:
     """This class represents an UNO card"""

@@ -115,6 +115,7 @@ from simple_commands import help_handler
 from start_bot import start_bot
 from topic import Topic
 from uno_update_processor import topic_id
+from user_setting import user_link_preview
 from utils import (
     answer_async,
     display_name,
@@ -278,6 +279,7 @@ async def new_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         context.bot,
         chat.id,
         text=lobby_text(game),
+        parse_mode=ParseMode.HTML,
         reply_markup=mode_keyboard(game),
         message_thread_id=thread_id,
     )
@@ -299,12 +301,28 @@ def mode_name(mode: str) -> str:
 
 def lobby_text(game: Game) -> str:
     text = (
-        _("Created a new game! Join the game with /join and start the game with /start")
+        html.escape(
+            _(
+                "Created a new game! Join the game with /join and start the game with /start"
+            )
+        )
         + "\n\n"
-        + _("Game mode: {mode}").format(mode=mode_name(game.mode))
+        + html.escape(_("Game mode: {mode}").format(mode=mode_name(game.mode)))
     )
     if not game.started:
-        text += "\n" + _("The game creator can change it before /start.")
+        text += "\n" + html.escape(_("The game creator can change it before /start."))
+        if game.mode != 'text':
+            text += (
+                "\n\n<blockquote>"
+                + html.escape(
+                    _(
+                        "Want to avoid messing up your recent stickers? "
+                        "Use /toggle_link_preview or /settings in DM to set "
+                        "link preview instead of stickers."
+                    )
+                )
+                + "</blockquote>"
+            )
     return text
 
 
@@ -332,6 +350,7 @@ async def set_game_mode(bot: Bot, game: Game, mode: str) -> None:
                 chat_id=game.chat.id,
                 message_id=game.lobby_message_id,
                 text=lobby_text(game),
+                parse_mode=ParseMode.HTML,
                 reply_markup=mode_keyboard(game),
             ),
             game.chat.id,
@@ -1008,6 +1027,7 @@ async def start_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
                             chat_id=chat.id,
                             message_id=game.lobby_message_id,
                             text=lobby_text(game),
+                            parse_mode=ParseMode.HTML,
                             reply_markup=None,
                         ),
                         chat.id,
@@ -1408,8 +1428,15 @@ async def reply_to_query(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                         later.insert(0, hand.pop(i))
                         excess -= 1
 
+                link_preview = user_link_preview(user_id)
                 for card, can_play in hand:
-                    add_card(game, card, results, can_play=can_play)
+                    add_card(
+                        game,
+                        card,
+                        results,
+                        can_play=can_play,
+                        link_preview=link_preview,
+                    )
 
                 add_gameinfo(game, results)
 
@@ -1664,7 +1691,6 @@ def main() -> None:
     application.add_handler(InlineQueryHandler(reply_to_query))
     application.add_handler(ChosenInlineResultHandler(process_result))
     application.add_handler(CallbackQueryHandler(change_mode, pattern=r'^mode:'))
-    application.add_handler(CallbackQueryHandler(select_game))
     # Handlers read update.message, which is None for edited messages.
     new_msg = filters.UpdateType.MESSAGE
     application.add_handler(CommandHandler('start', start_game, new_msg))
@@ -1688,6 +1714,9 @@ def main() -> None:
         debug_commands.register()
         logger.warning("Debug commands are on; never use that on a public bot")
     settings.register()
+    # Catch-all for /select game-picker buttons; must stay after patterned
+    # CallbackQueryHandlers (mode:, link_preview:).
+    application.add_handler(CallbackQueryHandler(select_game))
     application.add_handler(
         MessageHandler(new_msg & filters.StatusUpdate.LEFT_CHAT_MEMBER, status_update)
     )

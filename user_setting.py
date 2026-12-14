@@ -15,7 +15,9 @@
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 
-from pony.orm import Optional, PrimaryKey
+from functools import lru_cache
+
+from pony.orm import Optional, PrimaryKey, db_session
 
 from database import db
 
@@ -30,3 +32,16 @@ class UserSetting(db.Entity):
     games_played: int | None = Optional(int, default=0)  # Games completed
     cards_played: int | None = Optional(int, default=0)  # Cards played in total
     use_keyboards: bool | None = Optional(bool, default=False)  # Unused
+    link_preview: bool | None = Optional(
+        bool, default=False
+    )  # Send cards as text with link preview instead of stickers
+
+
+@lru_cache(maxsize=10_000)
+def user_link_preview(user_id: int) -> bool:
+    """Whether the user enabled card link previews in /settings.
+    Cached because every inline query reads it; call ``cache_clear()``
+    after writing ``link_preview``."""
+    with db_session:
+        us: UserSetting | None = UserSetting.get(id=user_id)
+    return bool(us and us.link_preview)
