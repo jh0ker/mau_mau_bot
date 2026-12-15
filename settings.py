@@ -16,15 +16,29 @@
 
 
 from pony.orm import db_session
-from telegram import ReplyKeyboardMarkup, Update
+from telegram import Bot, Message, ReplyKeyboardMarkup, Update
 from telegram.ext import CommandHandler, ContextTypes, MessageHandler, filters
 
 from internationalization import _, user_locale, user_locale_code
 from locales import available_locales
 from shared_vars import application
 from uno_update_processor import topic_id
-from user_setting import UserSetting
+from user_setting import UserSetting, user_bot_stickers
 from utils import send_async
+
+
+def _settings_keyboard(us: UserSetting) -> ReplyKeyboardMarkup:
+    if us.stats:
+        stats = '❌ ' + _("Delete all statistics")
+    else:
+        stats = '📊 ' + _("Enable statistics")
+    if us.bot_stickers:
+        stickers = '👤 ' + _("Send card stickers myself")
+    else:
+        stickers = '🤖 ' + _("Let the bot send my card stickers")
+    return ReplyKeyboardMarkup(
+        [[stats], [stickers], ['🌍 ' + _("Language")]], one_time_keyboard=True
+    )
 
 
 @user_locale
@@ -45,23 +59,58 @@ async def show_settings(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     user = message.from_user
     assert user is not None
     with db_session:
-        us: UserSetting | None = UserSetting.get(id=user.id)
+        us: UserSetting = UserSetting.get(id=user.id) or UserSetting(id=user.id)
+        keyboard = _settings_keyboard(us)
 
-        if not us:
-            us = UserSetting(id=user.id)
-
-        if not us.stats:
-            stats = '📊' + ' ' + _("Enable statistics")
-        else:
-            stats = '❌' + ' ' + _("Delete all statistics")
-
-    kb = [[stats], ['🌍' + ' ' + _("Language")]]
     await send_async(
         context.bot,
         chat.id,
         text='🔧' + ' ' + _("Settings"),
-        reply_markup=ReplyKeyboardMarkup(keyboard=kb, one_time_keyboard=True),
+        reply_markup=keyboard,
         message_thread_id=topic_id(message),
+    )
+
+
+async def _set_bot_stickers(
+    bot: Bot, message: Message, enabled: bool, *, refresh_keyboard: bool = False
+) -> None:
+    user = message.from_user
+    assert user is not None
+    with db_session:
+        us: UserSetting = UserSetting.get(id=user.id) or UserSetting(id=user.id)
+        us.bot_stickers = enabled
+        keyboard = _settings_keyboard(us) if refresh_keyboard else None
+    user_bot_stickers.cache_clear()
+
+    if enabled:
+        text = _(
+            "In Classic, Sanic and Wild, you'll play cards as text. "
+            "I'll send the matching sticker so it stays out of your recent stickers."
+        )
+    else:
+        text = _(
+            "In Classic, Sanic and Wild, you'll send card stickers yourself again."
+        )
+    await send_async(
+        bot,
+        message.chat.id,
+        text=text,
+        reply_markup=keyboard,
+        reply_to_message_id=message.message_id
+        if message.chat.type != 'private'
+        else None,
+        message_thread_id=topic_id(message),
+    )
+
+
+@user_locale
+async def toggle_bot_stickers(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    message = update.message
+    assert message is not None and message.from_user is not None
+    await _set_bot_stickers(
+        context.bot, message, not user_bot_stickers(message.from_user.id)
     )
 
 
@@ -84,6 +133,11 @@ async def kb_select(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             chat.id,
             text=_("Enabled statistics!"),
             message_thread_id=topic_id(message),
+        )
+
+    elif option in ('🤖', '👤'):
+        await _set_bot_stickers(
+            context.bot, message, option == '🤖', refresh_keyboard=True
         )
 
     elif option == '🌍':
@@ -143,8 +197,16 @@ def register() -> None:
     new_msg = filters.UpdateType.MESSAGE
     application.add_handler(CommandHandler('settings', show_settings, new_msg))
     application.add_handler(
+        CommandHandler('toggle_bot_stickers', toggle_bot_stickers, new_msg)
+    )
+    application.add_handler(
         MessageHandler(
-            new_msg & filters.Regex('^([' + '📊' + '🌍' + '❌' + ']) .+$'), kb_select
+            new_msg
+            & (
+                filters.Regex(r'^([📊🌍❌]) .+$')
+                | (filters.ChatType.PRIVATE & filters.Regex(r'^([🤖👤]) .+$'))
+            ),
+            kb_select,
         )
     )
     application.add_handler(

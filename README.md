@@ -19,6 +19,8 @@ To run the bot yourself, you will need:
 You can change some gameplay parameters like turn times, minimum amount of players and default gamemode in `config.json`.
 Current gamemodes available: classic, fast, wild and text. Check the details with the `/modes` command.
 
+To keep played cards out of your recent stickers, open `/settings` in a private chat and choose **Let the bot send my card stickers**, or use `/toggle_bot_stickers`. You still pick cards from the same visual hand. In Classic, Sanic and Wild, you send the card as text and the bot sends its sticker right afterwards. This only changes your own plays. Text mode stays text-only for played cards. Use the command again to switch back.
+
 A chat (or forum topic) holds one game at a time. `/new` over a lobby that has not started replaces it. `/new` over a running game is refused, unless nobody has made a move for `stale_game_timeout` seconds (default 600, 0 disables this) or the caller is the game's creator or a chat admin.
 
 When every card is in someone's hand, the bot shuffles another card set into the deck and tells the chat. `max_decks` (default 4, environment variable `MAX_DECKS`) limits how many sets a game can use. It also caps the players per game so that the opening hands fit: 61 players with the default.

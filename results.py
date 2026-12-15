@@ -215,30 +215,21 @@ def add_call_bluff(results: list[InlineQueryResult], game: Game) -> None:
     )
 
 
+# Remember how the card was sent even if the player changes settings with
+# the hand still open. Telegram only returns the result ID on selection.
+BOT_STICKER_PREFIX = 'bot_'
+
+
 def add_card(
-    game: Game, card: Card, results: list[InlineQueryResult], can_play: bool
+    game: Game,
+    card: Card,
+    results: list[InlineQueryResult],
+    can_play: bool,
+    bot_stickers: bool = False,
 ) -> None:
     """Add an option that represents a card"""
 
-    if can_play:
-        if game.mode != "text":
-            results.append(Sticker(str(card), sticker_file_id=c.STICKERS[str(card)]))
-        if game.mode == "text":
-            results.append(
-                Sticker(
-                    str(card),
-                    sticker_file_id=c.STICKERS[str(card)],
-                    input_message_content=InputTextMessageContent(
-                        "Card Played: {card}".format(
-                            card=repr(card)
-                            .replace('Draw Four', '+4')
-                            .replace('Draw', '+2')
-                            .replace('Colorchooser', 'Color Chooser')
-                        )
-                    ),
-                )
-            )
-    else:
+    if not can_play:
         results.append(
             Sticker(
                 str(uuid4()),
@@ -246,6 +237,29 @@ def add_card(
                 input_message_content=game_info(game),
             )
         )
+        return
+
+    card_id = str(card)
+    result_id = card_id
+    content = None
+    if game.mode == 'text' or bot_stickers:
+        name = (
+            repr(card)
+            .replace('Draw Four', '+4')
+            .replace('Draw', '+2')
+            .replace('Colorchooser', 'Color Chooser')
+        )
+        content = InputTextMessageContent(f"Card Played: {name}")
+        if game.mode != 'text':
+            result_id = BOT_STICKER_PREFIX + card_id
+
+    results.append(
+        Sticker(
+            result_id,
+            sticker_file_id=c.STICKERS[card_id],
+            input_message_content=content,
+        )
+    )
 
 
 def game_info(game: Game) -> InputTextMessageContent:

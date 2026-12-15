@@ -19,13 +19,18 @@
 
 import asyncio
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
+from pony.orm import db_session
 from telegram import Chat, User
+from telegram.error import Forbidden
 
 import bot
 import card as c
+import settings
 from shared_vars import gm
+from user_setting import UserSetting, user_bot_stickers
 
 CHAT = Chat(20, 'supergroup', title='Group')
 
@@ -125,11 +130,11 @@ def clean_game_manager():
         index.clear()
 
 
-def _started_game(*users, mode='classic'):
-    game = gm.new_game(CHAT)
+def _started_game(*users, mode='classic', thread_id=None):
+    game = gm.new_game(CHAT, thread_id=thread_id)
     game.mode = mode
     for user in users:
-        gm.join_game(user, CHAT)
+        gm.join_game(user, CHAT, thread_id=thread_id)
     game.start()
     for player in game.players:
         player.draw_first_hand()
@@ -142,6 +147,139 @@ def _started_game(*users, mode='classic'):
 
 def _other_player(game):
     return next(p for p in game.players if p is not game.current_player)
+
+
+@pytest.fixture
+def sticker_users():
+    users = (_user(8101), _user(8102))
+    yield users
+    with db_session:
+        for user in users:
+            row = UserSetting.get(id=user.id)
+            if row is not None:
+                row.delete()
+    user_bot_stickers.cache_clear()
+
+
+def _settings_update(user, chat=CHAT, thread_id=None):
+    message = SimpleNamespace(
+        chat=chat,
+        from_user=user,
+        message_id=42,
+        is_topic_message=thread_id is not None,
+        message_thread_id=thread_id,
+    )
+    return SimpleNamespace(
+        message=message,
+        effective_message=message,
+        effective_chat=chat,
+        effective_user=user,
+    )
+
+
+async def _toggle_stickers(user):
+    await settings.toggle_bot_stickers(_settings_update(user), _context())
+
+
+async def _card_result(player, card_id):
+    context = _context()
+    await bot.reply_to_query(_inline_query(player.user), context)
+    return next(
+        result
+        for result in context.bot.answered[0]
+        if result.sticker_file_id == c.STICKERS[card_id]
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('mode', ['classic', 'fast', 'wild', 'text'])
+async def test_bot_stickers_follow_the_selected_hand_and_respect_text_mode(
+    mode, sticker_users
+):
+    game = _started_game(*sticker_users, mode=mode, thread_id=7)
+    current = game.current_player
+    current.cards = [c.Card(c.RED, '3'), c.Card(c.BLUE, '2')]
+    original = await _card_result(current, 'r_3')
+    assert (original.input_message_content is None) == (mode != 'text')
+
+    await _toggle_stickers(current.user)
+    assert not user_bot_stickers(current.next.user.id)
+    result = await _card_result(current, 'r_3')
+    assert result.input_message_content.message_text == 'Card Played: ❤️3'
+    # Changing the setting with the picker open only affects future hands.
+    await _toggle_stickers(current.user)
+    context = _context()
+    context.bot = AsyncMock()
+    chosen = _chosen(current.user, result.id)
+    await bot.process_result(chosen, context)
+
+    assert game.last_card == c.Card(c.RED, '3')
+    assert context.bot.send_message.await_args_list[0].kwargs['text'] == 'UNO!'
+    if mode == 'text':
+        context.bot.send_sticker.assert_not_awaited()
+    else:
+        assert context.bot.mock_calls[0][0] == 'send_sticker'
+        context.bot.send_sticker.assert_awaited_once_with(
+            CHAT.id, sticker=c.STICKERS['r_3'], message_thread_id=7
+        )
+        await bot.process_result(chosen, context)
+        assert context.bot.send_sticker.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_failed_bot_sticker_still_prompts_for_colour(sticker_users):
+    game = _started_game(*sticker_users)
+    current = game.current_player
+    current.cards = [c.Card(None, None, c.DRAW_FOUR), c.Card(c.BLUE, '2')]
+    await _toggle_stickers(current.user)
+    result = await _card_result(current, c.DRAW_FOUR)
+    assert result.input_message_content.message_text == 'Card Played: ⬛️+4'
+    context = _context()
+    context.bot.send_sticker = AsyncMock(side_effect=Forbidden('No stickers'))
+    await bot.process_result(_chosen(current.user, result.id), context)
+
+    assert game.choosing_color
+    assert context.bot.sent[0] == 'Please choose a color'
+    await _act(current, c.BLUE, context)
+    assert context.bot.send_sticker.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_group_toggle_replies_to_the_command_in_its_topic(sticker_users):
+    update = _settings_update(sticker_users[0], thread_id=7)
+    context = SimpleNamespace(bot=AsyncMock())
+    await settings.toggle_bot_stickers(update, context)
+    reply = context.bot.send_message.await_args.kwargs
+    assert reply['reply_to_message_id'] == update.message.message_id
+    assert reply['message_thread_id'] == 7
+    assert reply.get('reply_markup') is None
+
+
+@pytest.mark.asyncio
+async def test_private_toggle_does_not_open_settings(sticker_users):
+    user = sticker_users[0]
+    update = _settings_update(user, Chat(user.id, 'private'))
+    context = SimpleNamespace(bot=AsyncMock())
+    await settings.toggle_bot_stickers(update, context)
+    assert user_bot_stickers(user.id)
+    assert context.bot.send_message.await_args.kwargs.get('reply_markup') is None
+
+
+@pytest.mark.asyncio
+async def test_private_settings_keyboard_switches_sticker_sender(sticker_users):
+    user = sticker_users[0]
+    update = _settings_update(user, Chat(user.id, 'private'))
+    context = SimpleNamespace(bot=AsyncMock(), match=None)
+    await settings.show_settings(update, context)
+    assert not user_bot_stickers(user.id)
+    for emoji, enabled in [('🤖', True), ('👤', False)]:
+        keyboard = context.bot.send_message.await_args.kwargs['reply_markup'].keyboard
+        assert any(row[0].text.startswith(emoji) for row in keyboard)
+        context.match = [None, emoji]
+        await settings.kb_select(update, context)
+        assert user_bot_stickers(user.id) is enabled
+        with db_session:
+            assert UserSetting[user.id].bot_stickers is enabled
 
 
 @pytest.mark.asyncio

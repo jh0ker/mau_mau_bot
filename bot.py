@@ -96,6 +96,7 @@ from internationalization import (
 )
 from result_id import PSEUDO_GAME_ID, decode_result_id, encode_results_list
 from results import (
+    BOT_STICKER_PREFIX,
     add_call_bluff,
     add_card,
     add_choose_color,
@@ -115,6 +116,7 @@ from simple_commands import help_handler
 from start_bot import start_bot
 from topic import Topic
 from uno_update_processor import topic_id
+from user_setting import user_bot_stickers
 from utils import (
     answer_async,
     display_name,
@@ -166,6 +168,15 @@ async def announce(bot: Bot, game: Game, messages: list[str]) -> None:
     """Send messages to the game's chat and topic, in order."""
     for text in messages:
         await send_async(bot, game.chat.id, text=text, message_thread_id=game.thread_id)
+
+
+async def send_card_sticker(bot: Bot, game: Game, card_id: str) -> None:
+    await safe_call(
+        bot.send_sticker(
+            game.chat.id, sticker=c.STICKERS[card_id], message_thread_id=game.thread_id
+        ),
+        game.chat.id,
+    )
 
 
 def _game_in_chat(chat_id: int, thread_id: int | None) -> Game | None:
@@ -1039,14 +1050,7 @@ async def start_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
                     + first_message
                 )
 
-            await safe_call(
-                context.bot.send_sticker(
-                    chat.id,
-                    sticker=c.STICKERS[str(game.last_card)],
-                    message_thread_id=game.thread_id,
-                ),
-                chat.id,
-            )
+            await send_card_sticker(context.bot, game, str(game.last_card))
 
             await send_async(
                 context.bot,
@@ -1408,8 +1412,15 @@ async def reply_to_query(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                         later.insert(0, hand.pop(i))
                         excess -= 1
 
+                bot_stickers = game.mode != 'text' and user_bot_stickers(user_id)
                 for card, can_play in hand:
-                    add_card(game, card, results, can_play=can_play)
+                    add_card(
+                        game,
+                        card,
+                        results,
+                        can_play=can_play,
+                        bot_stickers=bot_stickers,
+                    )
 
                 add_gameinfo(game, results)
 
@@ -1522,6 +1533,12 @@ async def process_result(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         )
         return
 
+    bot_sticker = base_id.startswith(BOT_STICKER_PREFIX)
+    if bot_sticker:
+        base_id = base_id.removeprefix(BOT_STICKER_PREFIX)
+        if game.mode == 'text' or base_id not in c.STICKERS:
+            return
+
     if not is_action_allowed(game, player, base_id):
         # A result list the client cached, or a move that already happened.
         logger.info(
@@ -1554,6 +1571,9 @@ async def process_result(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     running = game_is_running(game)
     if running:
         start_player_countdown(game, context.job_queue)
+
+    if bot_sticker:
+        await send_card_sticker(context.bot, game, base_id)
 
     await announce(context.bot, game, messages)
 
@@ -1620,6 +1640,7 @@ async def post_init(application: Application[Any, Any, Any, Any, Any, Any]) -> N
             BotCommand('help', 'How to use this bot?'),
             BotCommand('modes', 'Explanation of game modes'),
             BotCommand('settings', 'Language and other settings'),
+            BotCommand('toggle_bot_stickers', 'Switch who sends your card stickers'),
             BotCommand('stats', 'Show statistics'),
             BotCommand('source', 'See source information'),
             BotCommand('news', 'All news about this bot'),
