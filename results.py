@@ -185,15 +185,20 @@ def color_callback(game: Game, color: str) -> str:
     return f'color:{game.id}:{game.color_choice_number}:{color}'
 
 
-def choice_keyboard(player: Player) -> InlineKeyboardMarkup:
+def choice_keyboard(
+    player: Player, *, after_draw: bool = False
+) -> InlineKeyboardMarkup:
     """Open this player's hand, whether the prompt is inline or sent by the bot."""
     game = player.game
     user = player.user
     choosing_color = game.choosing_color and player is game.current_player
     with locale_stack([user_locale_code(user.id)]):
-        label = (
-            _("{name}, choose a color!") if choosing_color else _("{name}, your turn!")
-        )
+        if choosing_color:
+            label = _("{name}, choose a color!")
+        elif after_draw:
+            label = _("{name}, play or pass!")
+        else:
+            label = _("{name}, your turn!")
         button = InlineKeyboardButton(
             text=label.format(name=user.first_name),
             switch_inline_query_current_chat=game.id,
@@ -242,7 +247,9 @@ def add_draw_or_pass(
             result_id,
             sticker_file_id=c.STICKERS[f'option_{action}'],
             input_message_content=content,
-            reply_markup=choice_keyboard(following) if inline_prompt else None,
+            reply_markup=choice_keyboard(following, after_draw=following is player)
+            if inline_prompt
+            else None,
         )
     )
 
@@ -315,7 +322,11 @@ def add_card(
                 game.current_player.next_player_after(card) if inline_prompt else None
             )
             result_id = BOT_STICKER_PREFIX + card_id
-            if following is not None:
+            if following is game.current_player:
+                # The sticker still needs a button, but no one needs to ping themselves.
+                result_id += f'@{following.user.id}'
+                content = InputTextMessageContent(name)
+            elif following is not None:
                 result_id, content = _mention_next_player(result_id, name, following)
             else:
                 content = InputTextMessageContent(name)

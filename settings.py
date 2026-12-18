@@ -82,7 +82,13 @@ async def _set_bot_stickers(
         keyboard = _settings_keyboard(us) if refresh_keyboard else None
     user_bot_stickers.cache_clear()
 
-    if enabled:
+    if message.chat.type != 'private':
+        text = (
+            _("I'll send your card stickers.")
+            if enabled
+            else _("You'll send your own card stickers.")
+        )
+    elif enabled:
         text = _(
             "In Classic, Sanic and Wild, you'll play cards as text. "
             "I'll send the matching sticker so it stays out of your recent stickers."

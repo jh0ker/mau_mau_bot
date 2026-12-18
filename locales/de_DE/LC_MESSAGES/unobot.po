@@ -302,6 +302,10 @@ msgid "{name}, your turn!"
 msgstr "{name}, du bist dran!"
 
 #, python-brace-format
+msgid "{name}, play or pass!"
+msgstr "{name}, spielen oder passen!"
+
+#, python-brace-format
 msgid "{name}, choose a color!"
 msgstr "{name}, wähle eine Farbe!"
 
@@ -413,6 +417,28 @@ msgstr "Statistiken aktivieren"
 #: settings.py:51
 msgid "Delete all statistics"
 msgstr "Alle Statistiken löschen"
+
+msgid "Send card stickers myself"
+msgstr "Kartensticker selbst senden"
+
+msgid "Let the bot send my card stickers"
+msgstr "Meine Kartensticker vom Bot senden lassen"
+
+msgid ""
+"In Classic, Sanic and Wild, you'll play cards as text. "
+"I'll send the matching sticker so it stays out of your recent stickers."
+msgstr ""
+"In Classic, Sanic und Wild spielst du deine Karten als Text. "
+"Ich sende den passenden Sticker, damit er nicht in deinen zuletzt verwendeten Stickern landet."
+
+msgid "In Classic, Sanic and Wild, you'll send card stickers yourself again."
+msgstr "In Classic, Sanic und Wild sendest du deine Kartensticker wieder selbst."
+
+msgid "I'll send your card stickers."
+msgstr "Ich sende deine Kartensticker."
+
+msgid "You'll send your own card stickers."
+msgstr "Du sendest deine Kartensticker selbst."
 
 #: settings.py:53
 msgid "Language"

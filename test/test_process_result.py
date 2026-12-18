@@ -308,9 +308,12 @@ async def test_bot_sticker_mentions_whoever_must_act_next(
     context.bot = AsyncMock()
     await bot.process_result(_chosen(current.user, result.id), context)
 
-    assert result.input_message_content.message_text.endswith(
-        ' → ' + game.current_player.user.mention_html()
-    )
+    if game.current_player is current:
+        assert '→' not in result.input_message_content.message_text
+    else:
+        assert result.input_message_content.message_text.endswith(
+            ' → ' + game.current_player.user.mention_html()
+        )
     _assert_choice(context.bot.send_sticker.await_args, game)
     context.bot.send_message.assert_not_awaited()
 
@@ -518,9 +521,7 @@ async def test_late_join_changes_reverse_target_and_moves_button_to_correction(
     ]
     await _toggle_stickers(current.user)
     result = await _card_result(current, 'r_reverse')
-    assert result.input_message_content.message_text.endswith(
-        current.user.mention_html()
-    )
+    assert '→' not in result.input_message_content.message_text
 
     # Reverse would have given the same player another turn in a two-player game.
     newcomer = User(8103, 'A & <B>', is_bot=False)
@@ -571,10 +572,7 @@ async def test_failed_bot_sticker_still_prompts_for_colour(sticker_users):
     current.cards = [c.Card(None, None, c.DRAW_FOUR), c.Card(c.BLUE, '2')]
     await _toggle_stickers(current.user)
     result = await _card_result(current, c.DRAW_FOUR)
-    assert (
-        result.input_message_content.message_text
-        == f'⬛️+4 → {current.user.mention_html()}'
-    )
+    assert result.input_message_content.message_text == '⬛️+4'
     context = _context()
     context.bot = AsyncMock()
     context.bot.send_sticker = AsyncMock(side_effect=Forbidden('No stickers'))
@@ -583,7 +581,7 @@ async def test_failed_bot_sticker_still_prompts_for_colour(sticker_users):
     assert game.choosing_color
     assert context.bot.send_message.await_args_list[0].kwargs['text'] == 'UNO!'
     fallback = context.bot.send_message.await_args
-    assert fallback.kwargs['text'] == f'Next player: {current.user.mention_html()}'
+    assert fallback.kwargs['text'] == f'{current.user.mention_html()}, choose a color!'
     assert fallback.kwargs['reply_markup'].inline_keyboard[1][0].text == '❤️ Red'
     _assert_choice(fallback, game)
     await _act(current, c.BLUE, context)
@@ -596,9 +594,15 @@ async def test_group_toggle_replies_to_the_command_in_its_topic(sticker_users):
     context = SimpleNamespace(bot=AsyncMock())
     await settings.toggle_bot_stickers(update, context)
     reply = context.bot.send_message.await_args.kwargs
+    assert reply['text'] == "I'll send your card stickers."
     assert reply['reply_to_message_id'] == update.message.message_id
     assert reply['message_thread_id'] == 7
     assert reply.get('reply_markup') is None
+    await settings.toggle_bot_stickers(update, context)
+    assert (
+        context.bot.send_message.await_args.kwargs['text']
+        == "You'll send your own card stickers."
+    )
 
 
 @pytest.mark.asyncio
@@ -684,7 +688,7 @@ async def test_draw_has_one_inline_prompt_whether_or_not_the_card_is_playable(
         result.input_message_content.message_text == 'Drawing 1 card\nIch ziehe 1 Karte'
     )
     button = result.reply_markup.inline_keyboard[0][0]
-    assert button.text == f'{current.user.first_name}, your turn!'
+    assert button.text == f'{current.user.first_name}, play or pass!'
     assert button.switch_inline_query_current_chat == game.id
     context = _context()
     context.bot = AsyncMock()
@@ -1063,6 +1067,12 @@ async def test_hand_typed_actions_always_prompt_the_game_topic(action):
     assert prompt.args == (CHAT.id,)
     assert prompt.kwargs['message_thread_id'] == 7
     _assert_choice(prompt, game)
+    if action == 'draw':
+        assert (
+            prompt.kwargs['reply_markup']
+            .inline_keyboard[0][0]
+            .text.endswith('play or pass!')
+        )
 
 
 @pytest.mark.asyncio

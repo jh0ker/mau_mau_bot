@@ -175,7 +175,10 @@ async def send_turn_prompt(
 ) -> None:
     assert game.current_player is not None
     user = game.current_player.user
-    template = __("Next player: {name}", multi=game.translate)
+    if game.choosing_color:
+        template = __("{name}, choose a color!", multi=game.translate)
+    else:
+        template = __("Next player: {name}", multi=game.translate)
     if mention:
         text = html.escape(template).format(name=player_mention_html(user))
     else:
@@ -187,7 +190,9 @@ async def send_turn_prompt(
         game.chat.id,
         text=text,
         parse_mode=ParseMode.HTML if mention else None,
-        reply_markup=choice_keyboard(game.current_player),
+        reply_markup=choice_keyboard(
+            game.current_player, after_draw=game.current_player.drew
+        ),
         message_thread_id=game.thread_id,
     )
     if game.choosing_color and message is not None:
