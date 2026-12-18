@@ -59,6 +59,8 @@ class Game:
         self.topic_name: str | None = None
         # The /new reply with the mode buttons
         self.lobby_message_id: int | None = None
+        # The bot's sticker or text prompt with the current color buttons.
+        self.color_message_id: int | None = None
         self.owner: list[int] = list(ADMIN_LIST) if ADMIN_LIST else []
         self.last_activity = datetime.now()
         # Who played the last +4, the target of a bluff call

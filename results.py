@@ -54,15 +54,19 @@ def _mention_next_player(
     return f'{action}@{user.id}', content
 
 
-def add_choose_color(results: list[InlineQueryResult], game: Game) -> None:
+def add_choose_color(
+    results: list[InlineQueryResult], game: Game, *, inline_prompt: bool
+) -> None:
     """Each color choice hands the turn to the next player."""
     assert game.current_player is not None
     following = game.current_player.next
-    keyboard = choice_keyboard(following)
+    keyboard = choice_keyboard(following) if inline_prompt else None
     for color in c.COLORS:
-        result_id, content = _mention_next_player(
-            color, display_color_group(color, game), following
-        )
+        text = display_color_group(color, game)
+        if inline_prompt:
+            result_id, content = _mention_next_player(color, text, following)
+        else:
+            result_id, content = color, InputTextMessageContent(text)
         results.append(
             InlineQueryResultArticle(
                 id=result_id,
@@ -206,7 +210,9 @@ def choice_keyboard(player: Player) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(rows)
 
 
-def add_draw_or_pass(player: Player, results: list[InlineQueryResult]) -> None:
+def add_draw_or_pass(
+    player: Player, results: list[InlineQueryResult], *, inline_prompt: bool
+) -> None:
     """Include the turn prompt on the player's draw or pass message."""
     game = player.game
     if player.drew:
@@ -222,12 +228,13 @@ def add_draw_or_pass(player: Player, results: list[InlineQueryResult]) -> None:
             multi=game.translate,
         ).format(number=n)
 
-    if player.drew or game.draw_counter:
-        following = player.next
+    following = player.next if player.drew or game.draw_counter else player
+    if not inline_prompt:
+        result_id, content = action, InputTextMessageContent(text)
+    elif following is not player:
         result_id, content = _mention_next_player(action, text, following)
     else:
-        following = player
-        result_id = action
+        result_id = f'{action}@{player.user.id}'
         content = InputTextMessageContent(text)
 
     results.append(
@@ -235,7 +242,7 @@ def add_draw_or_pass(player: Player, results: list[InlineQueryResult]) -> None:
             result_id,
             sticker_file_id=c.STICKERS[f'option_{action}'],
             input_message_content=content,
-            reply_markup=choice_keyboard(following),
+            reply_markup=choice_keyboard(following) if inline_prompt else None,
         )
     )
 
@@ -276,6 +283,7 @@ def add_card(
     results: list[InlineQueryResult],
     can_play: bool,
     bot_stickers: bool = False,
+    inline_prompt: bool = False,
 ) -> None:
     """Add an option that represents a card"""
 
@@ -303,7 +311,9 @@ def add_card(
             content = InputTextMessageContent(f"Card Played: {name}")
         else:
             assert game.current_player is not None
-            following = game.current_player.next_player_after(card)
+            following = (
+                game.current_player.next_player_after(card) if inline_prompt else None
+            )
             result_id = BOT_STICKER_PREFIX + card_id
             if following is not None:
                 result_id, content = _mention_next_player(result_id, name, following)

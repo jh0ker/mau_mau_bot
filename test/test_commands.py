@@ -37,6 +37,7 @@ CHAT = Chat(50, 'supergroup', title='Group')
 class FakeBot:
     def __init__(self, admins=()):
         self.sent = []
+        self.markups = []
         self.answered = []
         self.edited = []
         self.edited_markups = []
@@ -44,6 +45,7 @@ class FakeBot:
 
     async def send_message(self, chat_id, text=None, **kwargs):
         self.sent.append(text)
+        self.markups.append(kwargs.get('reply_markup'))
         await asyncio.sleep(0)
 
     async def send_sticker(self, chat_id, sticker=None, **kwargs):
@@ -199,6 +201,7 @@ async def test_current_player_may_skip_themselves_and_the_timer_is_rearmed():
 
     assert game.current_player is not current
     assert 'reduced' in context.bot.sent[0]
+    assert context.bot.markups[-1] == bot.choice_keyboard(game.current_player)
     assert len(context.job_queue.scheduled) == 1
 
 
@@ -232,6 +235,7 @@ async def test_skip_during_the_color_choice_picks_a_color_and_passes_on_the_draw
     assert game.draw_counter == 4
     assert len(chooser.cards) == hand + 1
     assert any('No color was chosen' in text for text in context.bot.sent)
+    assert context.bot.markups == [None, bot.choice_keyboard(game.current_player)]
 
 
 @pytest.mark.asyncio
@@ -250,6 +254,8 @@ async def test_leaving_during_the_color_choice_picks_a_color(how):
         await bot.remove_departed_player(context, game, chooser.user)
 
     assert chooser.user.id not in _ids(game)
+    assert context.bot.markups[-1] == bot.choice_keyboard(game.current_player)
+    assert not any(context.bot.markups[:-1])
     assert not game.choosing_color
     assert game.last_card.color in c.COLORS
     assert game.draw_counter == 4

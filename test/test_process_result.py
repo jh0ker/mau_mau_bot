@@ -24,7 +24,7 @@ from unittest.mock import AsyncMock
 import pytest
 from pony.orm import db_session
 from telegram import Chat, User
-from telegram.error import Forbidden
+from telegram.error import Forbidden, RetryAfter
 
 import bot
 import card as c
@@ -83,10 +83,10 @@ def _chosen(user, result_id):
     )
 
 
-def _inline_query(user, query='', offset=''):
+def _inline_query(user, query='', offset='', chat_type=CHAT.type):
     return SimpleNamespace(
         inline_query=SimpleNamespace(
-            from_user=user, id='q1', query=query, offset=offset
+            from_user=user, id='q1', query=query, offset=offset, chat_type=chat_type
         ),
         effective_user=user,
         effective_chat=None,
@@ -185,7 +185,7 @@ async def _toggle_stickers(user):
 
 async def _card_result(player, card_id):
     context = _context()
-    await bot.reply_to_query(_inline_query(player.user), context)
+    await bot.reply_to_query(_inline_query(player.user, player.game.id), context)
     return next(
         result
         for result in context.bot.answered[0]
@@ -326,7 +326,7 @@ async def _inline_colors(player):
 @pytest.mark.asyncio
 @pytest.mark.parametrize('card_id', [c.CHOOSE, c.DRAW_FOUR])
 async def test_inline_color_choice_prompts_the_next_player_on_the_color_message(
-    sticker_users, card_id
+    sticker_users, card_id, monkeypatch
 ):
     alice = sticker_users[0]
     bob = User(sticker_users[1].id, 'Bob', False, username='bob_02')
@@ -339,7 +339,11 @@ async def test_inline_color_choice_prompts_the_next_player_on_the_color_message(
         UserSetting(id=alice.id, lang='de_DE')
     user_locale_code.cache_clear()
     current.cards = [c.from_str(card_id), c.Card(c.BLUE, '2'), c.Card(c.GREEN, '1')]
-    await _act(current, card_id)
+    context = _context()
+    context.bot = AsyncMock()
+    context.bot.send_message.return_value = SimpleNamespace(message_id=98)
+    await _act(current, card_id, context)
+    assert game.color_message_id == 98
 
     colors = await _inline_colors(current)
     assert len(colors) == len(c.COLORS)
@@ -353,11 +357,17 @@ async def test_inline_color_choice_prompts_the_next_player_on_the_color_message(
         assert button.switch_inline_query_current_chat == game.id
     blue = colors[c.COLORS.index(c.BLUE)]
     assert blue.input_message_content.message_text == '💙 Blau\n💙 Blue → @bob_02'
-    context = _context()
-    context.bot = AsyncMock()
+    context.bot.reset_mock()
+    monkeypatch.setenv('PTB_TIMEDELTA', '1')
+    context.bot.edit_message_reply_markup.side_effect = RetryAfter(1)
     await bot.process_result(_chosen(alice, blue.id), context)
+    await bot.drain_background_tasks()
 
-    assert not context.bot.method_calls
+    context.bot.send_message.assert_not_awaited()
+    context.bot.edit_message_reply_markup.assert_awaited_once_with(
+        chat_id=CHAT.id, message_id=98, reply_markup=None
+    )
+    assert game.color_message_id is None
     assert not game.choosing_color
     assert game.last_card.color == c.BLUE
     assert game.draw_counter == (4 if card_id == c.DRAW_FOUR else 0)
@@ -388,6 +398,7 @@ async def test_color_buttons_under_the_sticker_finish_the_move_in_one_tap(
     result = await _card_result(current, card_id)
     context = _context()
     context.bot = AsyncMock()
+    context.bot.send_sticker.return_value = SimpleNamespace(message_id=42)
     await bot.process_result(_chosen(current.user, result.id), context)
 
     context.bot.send_message.assert_not_awaited()
@@ -409,8 +420,13 @@ async def test_color_buttons_under_the_sticker_finish_the_move_in_one_tap(
         assert game.choosing_color
         assert current.anti_cheat == 1
         context.bot.send_message.assert_not_awaited()
+        context.bot.edit_message_reply_markup.assert_not_called()
 
     await bot.choose_color(_tap_color(current, colors[1], 7), context)
+    await bot.drain_background_tasks()
+    context.bot.edit_message_reply_markup.assert_awaited_once_with(
+        chat_id=CHAT.id, message_id=42, reply_markup=None
+    )
     assert current.anti_cheat == 2
     assert not game.choosing_color
     assert game.last_card.color == c.BLUE
@@ -427,6 +443,7 @@ async def test_color_buttons_under_the_sticker_finish_the_move_in_one_tap(
     _assert_choice(prompt, game)
 
     await bot.choose_color(_tap_color(current, colors[2], 7), context)
+    context.bot.edit_message_reply_markup.assert_called_once()
     assert game.last_card.color == c.BLUE
     assert context.bot.answer_callback_query.await_count == 4
     context.bot.send_message.assert_awaited_once()
@@ -454,6 +471,38 @@ async def test_old_color_button_cannot_act_on_a_new_wild_from_the_same_player():
     assert game.last_card.color is None
     context.bot.send_message.assert_not_awaited()
     assert context.bot.answer_callback_query.await_args.kwargs['text']
+
+
+@pytest.mark.asyncio
+async def test_delayed_inline_color_after_button_is_ignored_even_during_another_choice():
+    game = _started_game(_user(1), _user(2), mode='fast')
+    current = game.current_player
+    current.cards = [c.from_str(c.CHOOSE), c.from_str(c.CHOOSE), c.Card(c.RED, '4')]
+    current.next.cards = [c.Card(c.RED, '7'), c.Card(c.RED, '5')]
+    context = _context()
+    context.bot = AsyncMock()
+    await _act(current, c.CHOOSE, context)
+    red = context.bot.send_message.await_args.kwargs['reply_markup'].inline_keyboard[1][
+        0
+    ]
+    stale = _chosen(current.user, (await _inline_colors(current))[1].id)
+    await bot.choose_color(_tap_color(current, red), context)
+    await bot.drain_background_tasks()
+
+    async def check_stale():
+        context.bot.reset_mock()
+        job = game.job
+        await bot.process_result(stale, context)
+        assert not context.bot.method_calls
+        assert game.job is job
+
+    await check_stale()
+    assert game.last_card.color == c.RED
+    await _act(current.next, 'r_7', context)
+    await _act(current, c.CHOOSE, context)
+    await check_stale()
+    assert game.choosing_color
+    assert game.last_card.color is None
 
 
 @pytest.mark.asyncio
@@ -986,6 +1035,77 @@ def _two_games(user):
 
 def _answered_game_ids(context):
     return {result.id.split(':')[0] for result in context.bot.answered[0]}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('action', ['draw', 'pass', 'penalty', 'color'])
+async def test_hand_typed_actions_always_prompt_the_game_topic(action):
+    game = _started_game(_user(1), _user(2), mode='fast', thread_id=7)
+    player = game.current_player
+    if action == 'pass':
+        await _act(player, 'draw')
+    elif action == 'penalty':
+        game.last_card = c.Card(c.RED, c.DRAW_TWO)
+        game.draw_counter = 2
+    elif action == 'color':
+        player.cards = [c.from_str(c.CHOOSE), c.Card(c.BLUE, '2')]
+        await _act(player, c.CHOOSE)
+    context = _context()
+    await bot.reply_to_query(_inline_query(player.user), context)
+    result = context.bot.answered[0][0]
+    assert result.reply_markup is None
+    assert '→' not in result.input_message_content.message_text
+    context.bot = AsyncMock()
+    await bot.process_result(_chosen(player.user, result.id), context)
+    assert game.current_player is (player if action == 'draw' else player.next)
+    context.bot.send_message.assert_awaited_once()
+    prompt = context.bot.send_message.await_args
+    assert prompt.args == (CHAT.id,)
+    assert prompt.kwargs['message_thread_id'] == 7
+    _assert_choice(prompt, game)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('chat_type', ['sender', 'private', 'channel', 'group'])
+async def test_incompatible_chat_type_can_only_preview_cards_even_with_game_id(
+    chat_type,
+):
+    game = _started_game(_user(1), _user(2))
+    player = game.current_player
+    player.cards = [c.Card(c.RED, '3'), c.from_str(c.CHOOSE)]
+    context = _context()
+    await bot.reply_to_query(
+        _inline_query(player.user, game.id, chat_type=chat_type), context
+    )
+    assert _cards(context.bot.answered[0]) == ['grey', 'grey']
+    assert len(context.bot.answered[0]) == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('use_id', [True, False])
+async def test_bot_sticker_prompt_falls_back_without_chat_type_or_game_id(
+    sticker_users, use_id
+):
+    game = _started_game(*sticker_users, thread_id=7)
+    player = game.current_player
+    player.cards = [c.from_str(k) for k in ('r_3', 'b_2', 'g_0')]
+    await _toggle_stickers(player.user)
+    context = _context()
+    query = (
+        _inline_query(player.user, game.id, chat_type=None)
+        if use_id
+        else _inline_query(player.user)
+    )
+    await bot.reply_to_query(query, context)
+    result = next(
+        r for r in context.bot.answered[0] if r.sticker_file_id == c.STICKERS['r_3']
+    )
+    assert result.input_message_content.message_text == '❤️3'
+    context.bot = AsyncMock()
+    await bot.process_result(_chosen(player.user, result.id), context)
+    context.bot.send_sticker.assert_awaited_once()
+    context.bot.send_message.assert_awaited_once()
+    _assert_choice(context.bot.send_message.await_args, game)
 
 
 @pytest.mark.asyncio
