@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: uno_bot 1.0\n"
 "Report-Msgid-Bugs-To: uno@jhoeke.de\n"
-"POT-Creation-Date: 2026-12-10 01:26+0100\n"
+"POT-Creation-Date: 2026-12-18 03:31+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17,242 +17,253 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
-#: actions.py:98
+#: actions.py:136
 #, python-brace-format
 msgid "The deck ran out, so I shuffled in another one. Decks in play: {decks}"
 msgstr ""
 
-#: actions.py:111
+#: actions.py:149
 #, python-brace-format
 msgid "No color was chosen, so I picked {color}."
 msgstr ""
 
-#: actions.py:119
+#: actions.py:157
 #, python-brace-format
 msgid ""
 "There are no more cards in the deck. This game already uses the maximum of "
 "{max_decks} decks."
 msgstr ""
 
-#: actions.py:188
+#: actions.py:225
 #, python-brace-format
 msgid ""
 "Waiting time to skip this player has been reduced to {time} seconds.\n"
 "Next player: {name}"
 msgstr ""
 
-#: actions.py:205
+#: actions.py:242
 #, python-brace-format
 msgid ""
 "{name} ran out of time and has been removed from the game!\n"
 "The game ended."
 msgstr ""
 
-#: actions.py:218
+#: actions.py:255
 #, python-brace-format
 msgid ""
 "{name1} ran out of time and has been removed from the game!\n"
 "Next player: {name2}"
 msgstr ""
 
-#: actions.py:246
-msgid "Please choose a color"
-msgstr ""
-
-#: actions.py:253
+#: actions.py:287
 #, python-brace-format
 msgid "{name} won!"
 msgstr ""
 
-#: actions.py:272 bot.py:246 bot.py:413 bot.py:571 bot.py:688 bot.py:924
+#: actions.py:306 bot.py:291 bot.py:498 bot.py:657 bot.py:778 bot.py:1018
 msgid "Game ended!"
 msgstr ""
 
-#: actions.py:317
+#: actions.py:354
 #, python-brace-format
 msgid "Bluff called! Giving 4 cards to {name}"
 msgstr ""
 
-#: actions.py:331
+#: actions.py:368
 #, python-brace-format
 msgid "{name1} didn't bluff! Giving 6 cards to {name2}"
 msgstr ""
 
-#: bot.py:190
+#: bot.py:179 results.py:197
+#, python-brace-format
+msgid "{name}, choose a color!"
+msgstr ""
+
+#: bot.py:181
+#, python-brace-format
+msgid "Next player: {name}"
+msgstr ""
+
+#: bot.py:235
 msgid ""
 "Send this command in a group to be notified when a new game is started there."
 msgstr ""
 
-#: bot.py:236 bot.py:257
+#: bot.py:281 bot.py:303
 msgid ""
 "There is already a game in this chat. End it with /kill before starting a "
 "new one."
 msgstr ""
 
-#: bot.py:271
+#: bot.py:317
 #, python-brace-format
 msgid "A new game has been started in {title}"
 msgstr ""
 
-#: bot.py:290
+#: bot.py:336
 msgid "🎻 Classic"
 msgstr ""
 
-#: bot.py:292
+#: bot.py:338
 msgid "🚀 Sanic"
 msgstr ""
 
-#: bot.py:294
+#: bot.py:340
 msgid "🐉 Wild"
 msgstr ""
 
-#: bot.py:296
+#: bot.py:342
 msgid "✍️ Text"
 msgstr ""
 
-#: bot.py:302
+#: bot.py:348
 msgid ""
 "Created a new game! Join the game with /join and start the game with /start"
 msgstr ""
 
-#: bot.py:304
+#: bot.py:350
 #, python-brace-format
 msgid "Game mode: {mode}"
 msgstr ""
 
-#: bot.py:307
+#: bot.py:353
 msgid "The game creator can change it before /start."
 msgstr ""
 
-#: bot.py:326
+#: bot.py:372
 #, python-brace-format
 msgid "Gamemode changed to {mode}"
 msgstr ""
 
-#: bot.py:351 bot.py:1495
+#: bot.py:397 bot.py:1583
 msgid "This game has already ended."
 msgstr ""
 
-#: bot.py:353 bot.py:971
+#: bot.py:399 bot.py:1066
 msgid "The game has already started"
 msgstr ""
 
-#: bot.py:373
+#: bot.py:419
 msgid "Only the game creator can change the game mode."
 msgstr ""
 
-#: bot.py:403 bot.py:1113 bot.py:1157 bot.py:1202 bot.py:1248
+#: bot.py:448
+msgid "This color choice has expired."
+msgstr ""
+
+#: bot.py:455
+#, python-brace-format
+msgid "Only {name} can choose a color."
+msgstr ""
+
+#: bot.py:488 bot.py:1193 bot.py:1237 bot.py:1282 bot.py:1328
 msgid "There is no running game in this chat."
 msgstr ""
 
-#: bot.py:422 bot.py:737 bot.py:1133 bot.py:1176 bot.py:1222 bot.py:1272
+#: bot.py:508 bot.py:831 bot.py:1213 bot.py:1256 bot.py:1302 bot.py:1352
 #, python-brace-format
 msgid "Only the game creator ({name}) and admin can do that."
 msgstr ""
 
-#: bot.py:454
+#: bot.py:540
 msgid "The lobby is closed"
 msgstr ""
 
-#: bot.py:463 bot.py:625
+#: bot.py:549 bot.py:715
 msgid "No game is running at the moment. Create a new game with /new"
 msgstr ""
 
-#: bot.py:474
+#: bot.py:560
 msgid "You already joined the game. Start the game with /start"
 msgstr ""
 
-#: bot.py:486
+#: bot.py:572
 msgid "There are not enough cards left in the deck for new players to join."
 msgstr ""
 
-#: bot.py:498
+#: bot.py:584
 #, python-brace-format
 msgid "The game is full. At most {max} players can join."
 msgstr ""
 
-#: bot.py:514
+#: bot.py:600
 msgid "Joined the game"
 msgstr ""
 
-#: bot.py:543 bot.py:560
+#: bot.py:629 bot.py:646
 msgid "You are not playing in a game in this group."
 msgstr ""
 
-#: bot.py:587 bot.py:725
+#: bot.py:674 bot.py:816
 #, python-brace-format
 msgid "Okay. Next Player: {name}"
 msgstr ""
 
-#: bot.py:598
+#: bot.py:688
 #, python-brace-format
 msgid "{name} left the game before it started."
 msgstr ""
 
-#: bot.py:636 bot.py:1309
+#: bot.py:726 bot.py:1389
 msgid ""
 "The game is not started yet. Join the game with /join and start the game "
 "with /start"
 msgstr ""
 
-#: bot.py:667
+#: bot.py:757
 #, python-brace-format
 msgid "Player {name} is not found in the current game."
 msgstr ""
 
-#: bot.py:680 bot.py:702
+#: bot.py:770 bot.py:793
 #, python-brace-format
 msgid "{0} was kicked by {1}"
 msgstr ""
 
-#: bot.py:714
+#: bot.py:805
 msgid "Please reply to the person you want to kick and type /kick again."
 msgstr ""
 
-#: bot.py:750
+#: bot.py:844
 #, python-brace-format
 msgid "{group} (topic {topic})"
 msgstr ""
 
-#: bot.py:774
+#: bot.py:868
 msgid "Game not found."
 msgstr ""
 
-#: bot.py:783
+#: bot.py:877
 msgid "Back to last group"
 msgstr ""
 
-#: bot.py:788
+#: bot.py:882
 msgid "Please switch to the group you selected!"
 msgstr ""
 
-#: bot.py:802
+#: bot.py:896
 #, python-brace-format
 msgid ""
 "Selected group: {group}\n"
 "<b>Make sure that you switch to the correct group!</b>"
 msgstr ""
 
-#: bot.py:933
+#: bot.py:1026
 #, python-brace-format
 msgid "Removing {name} from the game"
 msgstr ""
 
-#: bot.py:961
+#: bot.py:1056
 msgid "There is no game running in this chat. Create a new one with /new"
 msgstr ""
 
-#: bot.py:980
+#: bot.py:1075
 #, python-brace-format
 msgid ""
 "At least {minplayers} players must /join the game before you can start it"
 msgstr ""
 
-#: bot.py:1020 bot.py:1569
-msgid "Make your choice!"
-msgstr ""
-
-#: bot.py:1027
+#: bot.py:1114
 #, python-brace-format
 msgid ""
 "First player: {name}\n"
@@ -260,199 +271,230 @@ msgid ""
 "Enable multi-translations with /enable_translations"
 msgstr ""
 
-#: bot.py:1035
+#: bot.py:1122
 #, python-brace-format
 msgid "{decks} decks are in play for this many players."
 msgstr ""
 
-#: bot.py:1069 results.py:94
+#: bot.py:1149 results.py:118
 msgid ""
 "Not playing right now. Use /new to start a game or /join to join the current "
 "game in this group"
 msgstr ""
 
-#: bot.py:1090
+#: bot.py:1170
 msgid "Please select the group you want to play in."
 msgstr ""
 
-#: bot.py:1123
+#: bot.py:1203
 msgid "Closed the lobby. No more players can join this game."
 msgstr ""
 
-#: bot.py:1167
+#: bot.py:1247
 msgid "Opened the lobby. New players may /join the game."
 msgstr ""
 
-#: bot.py:1212
+#: bot.py:1292
 msgid "Enabled multi-translations. Disable with /disable_translations"
 msgstr ""
 
-#: bot.py:1259
+#: bot.py:1339
 msgid ""
 "Disabled multi-translations. Enable them again with /enable_translations"
 msgstr ""
 
-#: bot.py:1297
+#: bot.py:1377
 msgid "You are not playing in a game in this chat."
 msgstr ""
 
-#: bot.py:1331
+#: bot.py:1411
 #, python-brace-format
 msgid "Please wait {time} second"
 msgid_plural "Please wait {time} seconds"
 msgstr[0] ""
 msgstr[1] ""
 
-#: bot.py:1429
+#: bot.py:1517
 #, python-brace-format
 msgid "Current game: {game}"
 msgstr ""
 
-#: bot.py:1500
+#: bot.py:1588
 msgid "You are no longer in this game."
 msgstr ""
 
-#: bot.py:1519
+#: bot.py:1611
 #, python-brace-format
 msgid "Cheat attempt by {name}"
 msgstr ""
 
-#: bot.py:1563
-#, python-brace-format
-msgid "Next player: {name}"
-msgstr ""
-
-#: bot.py:1591
+#: bot.py:1699
 #, python-brace-format
 msgid "Waiting time for {name} has been reset to {time} seconds"
 msgstr ""
 
-#: results.py:48
+#: results.py:73
 msgid "Choose Color"
 msgstr ""
 
-#: results.py:66
+#: results.py:90
 msgid "Card (tap for game state):"
 msgid_plural "Cards (tap for game state):"
 msgstr[0] ""
 msgstr[1] ""
 
-#: results.py:80
+#: results.py:104
 #, python-brace-format
 msgid "{name} ({number} card)"
 msgid_plural "{name} ({number} cards)"
 msgstr[0] ""
 msgstr[1] ""
 
-#: results.py:91
+#: results.py:115
 msgid "You are not playing"
 msgstr ""
 
-#: results.py:108
+#: results.py:132
 msgid "The game wasn't started yet"
 msgstr ""
 
-#: results.py:110
+#: results.py:134
 msgid "Start the game with /start"
 msgstr ""
 
-#: results.py:121
+#: results.py:145
 msgid "🎻 Classic mode"
 msgstr ""
 
-#: results.py:122
+#: results.py:146
 msgid "Classic 🎻"
 msgstr ""
 
-#: results.py:132
+#: results.py:156
 msgid "🚀 Sanic mode"
 msgstr ""
 
-#: results.py:133
+#: results.py:157
 msgid "Gotta go fast! 🚀"
 msgstr ""
 
-#: results.py:143
+#: results.py:167
 msgid "🐉 Wild mode"
 msgstr ""
 
-#: results.py:144
+#: results.py:168
 msgid "Into the Wild~ 🐉"
 msgstr ""
 
-#: results.py:154
+#: results.py:178
 msgid "✍️ Text mode"
 msgstr ""
 
-#: results.py:155
+#: results.py:179
 msgid "Text ✍️"
 msgstr ""
 
-#: results.py:170
+#: results.py:199
+#, python-brace-format
+msgid "{name}, play or pass!"
+msgstr ""
+
+#: results.py:201
+#, python-brace-format
+msgid "{name}, your turn!"
+msgstr ""
+
+#: results.py:225
+msgid "Pass"
+msgstr ""
+
+#: results.py:230
 #, python-brace-format
 msgid "Drawing {number} card"
 msgid_plural "Drawing {number} cards"
 msgstr[0] ""
 msgstr[1] ""
 
-#: results.py:199
-msgid "Pass"
-msgstr ""
-
-#: results.py:212
+#: results.py:276
 msgid "I'm calling your bluff!"
 msgstr ""
 
-#: results.py:255
+#: results.py:347
 #, python-brace-format
 msgid "Current player: {name}"
 msgstr ""
 
-#: results.py:257
+#: results.py:349
 #, python-brace-format
 msgid "Last card: {card}"
 msgstr ""
 
-#: results.py:259
+#: results.py:351
 #, python-brace-format
 msgid "Player: {player_list}"
 msgid_plural "Players: {player_list}"
 msgstr[0] ""
 msgstr[1] ""
 
-#: settings.py:40
-msgid "Please edit your settings in a private chat with the bot."
-msgstr ""
-
-#: settings.py:54
-msgid "Enable statistics"
-msgstr ""
-
-#: settings.py:56
+#: settings.py:32
 msgid "Delete all statistics"
 msgstr ""
 
-#: settings.py:58
+#: settings.py:34
+msgid "Enable statistics"
+msgstr ""
+
+#: settings.py:36
+msgid "Send card stickers myself"
+msgstr ""
+
+#: settings.py:38
+msgid "Let the bot send my card stickers"
+msgstr ""
+
+#: settings.py:40
 msgid "Language"
 msgstr ""
 
-#: settings.py:62
+#: settings.py:54
+msgid "Please edit your settings in a private chat with the bot."
+msgstr ""
+
+#: settings.py:68
 msgid "Settings"
 msgstr ""
 
-#: settings.py:85
+#: settings.py:87
+msgid "I'll send your card stickers."
+msgstr ""
+
+#: settings.py:89
+msgid "You'll send your own card stickers."
+msgstr ""
+
+#: settings.py:93
+msgid ""
+"In Classic, Sanic and Wild, you'll play cards as text. I'll send the "
+"matching sticker so it stays out of your recent stickers."
+msgstr ""
+
+#: settings.py:98
+msgid "In Classic, Sanic and Wild, you'll send card stickers yourself again."
+msgstr ""
+
+#: settings.py:140
 msgid "Enabled statistics!"
 msgstr ""
 
-#: settings.py:97
+#: settings.py:157
 msgid "Select locale"
 msgstr ""
 
-#: settings.py:112
+#: settings.py:172
 msgid "Deleted and disabled statistics!"
 msgstr ""
 
-#: settings.py:136
+#: settings.py:196
 msgid "Set locale!"
 msgstr ""
 
@@ -556,22 +598,22 @@ msgid_plural "{number} cards played"
 msgstr[0] ""
 msgstr[1] ""
 
-#: utils.py:92 utils.py:105
+#: utils.py:99 utils.py:112
 #, python-brace-format
 msgid "{emoji} Red"
 msgstr ""
 
-#: utils.py:94 utils.py:107
+#: utils.py:101 utils.py:114
 #, python-brace-format
 msgid "{emoji} Blue"
 msgstr ""
 
-#: utils.py:96 utils.py:109
+#: utils.py:103 utils.py:116
 #, python-brace-format
 msgid "{emoji} Green"
 msgstr ""
 
-#: utils.py:98 utils.py:111
+#: utils.py:105 utils.py:118
 #, python-brace-format
 msgid "{emoji} Yellow"
 msgstr ""

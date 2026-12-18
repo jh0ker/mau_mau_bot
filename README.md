@@ -19,6 +19,14 @@ To run the bot yourself, you will need:
 You can change some gameplay parameters like turn times, minimum amount of players and default gamemode in `config.json`.
 Current gamemodes available: classic, fast, wild and text. Check the details with the `/modes` command.
 
+In Classic, Sanic and Wild, you send card stickers yourself by default. To keep them out of your recent stickers, choose **Let the bot send my card stickers** under `/settings` in a private chat or use `/toggle_bot_stickers`. This only changes your plays. Text mode stays text-only for played cards.
+
+With bot-sent stickers enabled, your message mentions the next player when the turn changes hands (for example, **❤️3 → @bob**). The bot sends the matching sticker with a **Bob, your turn!** button. If the turn order changes while your hand is open or the sticker can't be sent, the bot announces the next player separately.
+
+Use the turn button to open the right game. If you type the bot's username by hand, the bot sends a separate turn prompt in the game's chat or topic. In chats of a different type, you can only preview your cards. Telegram does not tell the bot which group or topic received an inline result.
+
+After a normal draw, tap **Play or pass** to open your hand. You decide when to pass even if the card is unplayable. After playing a color chooser or +4, tap a color directly under the card or open your hand to check your cards first. When you pick a color, pass or draw a penalty, the same message mentions the next player and includes their turn button.
+
 A chat (or forum topic) holds one game at a time. `/new` over a lobby that has not started replaces it. `/new` over a running game is refused, unless nobody has made a move for `stale_game_timeout` seconds (default 600, 0 disables this) or the caller is the game's creator or a chat admin.
 
 When every card is in someone's hand, the bot shuffles another card set into the deck and tells the chat. `max_decks` (default 4, environment variable `MAX_DECKS`) limits how many sets a game can use. It also caps the players per game so that the opening hands fit: 61 players with the default.

@@ -81,6 +81,13 @@ def display_name(user: User) -> str:
     return user_name
 
 
+def player_mention_html(user: User) -> str:
+    """Prefer a username because inline plays can lose ID-based mentions."""
+    if user.username:
+        return f'@{user.username}'
+    return user.mention_html(user.first_name)
+
+
 def log_name(user: User) -> str:
     """A user's name and Telegram id, for log messages."""
     return f"{display_name(user)} [{user.id}]"

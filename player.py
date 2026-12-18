@@ -137,6 +137,19 @@ class Player:
         self.cards.remove(card)
         self.game.play_card(card)
 
+    def next_player_after(self, card: Card) -> Player | None:
+        """Preview who must act after this play, without advancing the game."""
+        two_players = self.next.next is self
+        if two_players and len(self.cards) == 1:
+            return None  # The game ends.
+        if card.special in (c.CHOOSE, c.DRAW_FOUR):
+            return self  # Still choosing the color.
+        if card.value == c.SKIP:
+            return self.next.next
+        if card.value == c.REVERSE:
+            return self if two_players else self.prev
+        return self.next
+
     def _holds_matching_color(self) -> bool:
         """Whether a playable card in the hand matches the current color.
         After drawing, only the drawn card counts."""
