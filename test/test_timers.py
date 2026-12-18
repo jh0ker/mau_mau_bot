@@ -36,10 +36,12 @@ class FakeBot:
     def __init__(self, fail_sticker=False):
         self.sent = []
         self.stickers = []
+        self.markups = []
         self.fail_sticker = fail_sticker
 
     async def send_message(self, chat_id, text=None, **kwargs):
         self.sent.append(text)
+        self.markups.append(kwargs.get('reply_markup'))
         await asyncio.sleep(0)
 
     async def send_sticker(self, chat_id, sticker=None, **kwargs):
@@ -229,6 +231,9 @@ async def test_start_sends_the_opening_card():
     await bot.start_game(_message_update(_user(1)), context)
 
     assert context.bot.stickers == [c.STICKERS[str(game.last_card)]]
+    button = context.bot.markups[-1].inline_keyboard[0][0]
+    assert button.text == f'{game.current_player.user.first_name}, your turn!'
+    assert button.switch_inline_query_current_chat == game.id
 
 
 @pytest.mark.asyncio

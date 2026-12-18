@@ -19,7 +19,11 @@ To run the bot yourself, you will need:
 You can change some gameplay parameters like turn times, minimum amount of players and default gamemode in `config.json`.
 Current gamemodes available: classic, fast, wild and text. Check the details with the `/modes` command.
 
-To keep played cards out of your recent stickers, open `/settings` in a private chat and choose **Let the bot send my card stickers**, or use `/toggle_bot_stickers`. You still pick cards from the same visual hand. In Classic, Sanic and Wild, you send the card as text and the bot sends its sticker right afterwards. This only changes your own plays. Text mode stays text-only for played cards. Use the command again to switch back.
+In Classic, Sanic and Wild, you send card stickers yourself by default. To keep them out of your recent stickers, choose **Let the bot send my card stickers** under `/settings` in a private chat or use `/toggle_bot_stickers`. This only changes your plays. Text mode stays text-only for played cards.
+
+With bot-sent stickers enabled, your message mentions who plays next (for example, **❤️3 → @bob**), and the bot sends the matching sticker with a **Bob, your turn!** button. If the turn order changes while your hand is open or the sticker can't be sent, the bot announces the next player separately.
+
+After a normal draw, tap the button on your draw message to play the drawn card or choose **Pass**. You decide when to pass even if the card is unplayable. After playing a color chooser or +4, tap a color directly under the card or open your hand to check your cards first. When you pick a color, pass or draw a penalty, the same message mentions the next player and includes their turn button.
 
 A chat (or forum topic) holds one game at a time. `/new` over a lobby that has not started replaces it. `/new` over a running game is refused, unless nobody has made a move for `stale_game_timeout` seconds (default 600, 0 disables this) or the caller is the game's creator or a chat admin.
 

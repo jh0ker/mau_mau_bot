@@ -17,10 +17,13 @@
 
 """Defines helper functions to build the inline result list"""
 
+import html
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from telegram import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
     InlineQueryResult,
     InlineQueryResultArticle,
     InputTextMessageContent,
@@ -28,10 +31,11 @@ from telegram import (
 from telegram import (
     InlineQueryResultCachedSticker as Sticker,
 )
+from telegram.constants import ParseMode
 
 import card as c
-from internationalization import _, __
-from utils import display_color, display_color_group, display_name
+from internationalization import _, __, locale_stack, user_locale_code
+from utils import display_color, display_color_group, display_name, player_mention_html
 
 if TYPE_CHECKING:
     from card import Card
@@ -39,17 +43,33 @@ if TYPE_CHECKING:
     from player import Player
 
 
+def _mention_next_player(
+    action: str, text: str, following: Player
+) -> tuple[str, InputTextMessageContent]:
+    """Keep the mention and the ID used to check it on selection together."""
+    user = following.user
+    content = InputTextMessageContent(
+        f'{html.escape(text)} → {player_mention_html(user)}', parse_mode=ParseMode.HTML
+    )
+    return f'{action}@{user.id}', content
+
+
 def add_choose_color(results: list[InlineQueryResult], game: Game) -> None:
-    """Add choose color options"""
+    """Each color choice hands the turn to the next player."""
+    assert game.current_player is not None
+    following = game.current_player.next
+    keyboard = choice_keyboard(following)
     for color in c.COLORS:
+        result_id, content = _mention_next_player(
+            color, display_color_group(color, game), following
+        )
         results.append(
             InlineQueryResultArticle(
-                id=color,
+                id=result_id,
                 title=_("Choose Color"),
                 description=display_color(color),
-                input_message_content=InputTextMessageContent(
-                    display_color_group(color, game)
-                ),
+                input_message_content=content,
+                reply_markup=keyboard,
             )
         )
 
@@ -157,22 +177,65 @@ def add_mode_text(results: list[InlineQueryResult]) -> None:
     )
 
 
-def add_draw(player: Player, results: list[InlineQueryResult]) -> None:
-    """Add option to draw"""
-    n = player.game.draw_counter or 1
+def color_callback(game: Game, color: str) -> str:
+    return f'color:{game.id}:{game.color_choice_number}:{color}'
+
+
+def choice_keyboard(player: Player) -> InlineKeyboardMarkup:
+    """Open this player's hand, whether the prompt is inline or sent by the bot."""
+    game = player.game
+    user = player.user
+    choosing_color = game.choosing_color and player is game.current_player
+    with locale_stack([user_locale_code(user.id)]):
+        label = (
+            _("{name}, choose a color!") if choosing_color else _("{name}, your turn!")
+        )
+        button = InlineKeyboardButton(
+            text=label.format(name=user.first_name),
+            switch_inline_query_current_chat=game.id,
+        )
+        rows = [[button]]
+        if choosing_color:
+            colors = [
+                InlineKeyboardButton(
+                    display_color(color), callback_data=color_callback(game, color)
+                )
+                for color in c.COLORS
+            ]
+            rows.extend([colors[:2], colors[2:]])
+    return InlineKeyboardMarkup(rows)
+
+
+def add_draw_or_pass(player: Player, results: list[InlineQueryResult]) -> None:
+    """Include the turn prompt on the player's draw or pass message."""
+    game = player.game
+    if player.drew:
+        action = 'pass'
+        text = __('Pass', multi=game.translate)
+    else:
+        action = 'draw'
+        n = game.draw_counter or 1
+        text = __(
+            'Drawing {number} card',
+            'Drawing {number} cards',
+            n,
+            multi=game.translate,
+        ).format(number=n)
+
+    if player.drew or game.draw_counter:
+        following = player.next
+        result_id, content = _mention_next_player(action, text, following)
+    else:
+        following = player
+        result_id = action
+        content = InputTextMessageContent(text)
 
     results.append(
         Sticker(
-            "draw",
-            sticker_file_id=c.STICKERS['option_draw'],
-            input_message_content=InputTextMessageContent(
-                __(
-                    'Drawing {number} card',
-                    'Drawing {number} cards',
-                    n,
-                    multi=player.game.translate,
-                ).format(number=n)
-            ),
+            result_id,
+            sticker_file_id=c.STICKERS[f'option_{action}'],
+            input_message_content=content,
+            reply_markup=choice_keyboard(following),
         )
     )
 
@@ -185,19 +248,6 @@ def add_gameinfo(game: Game, results: list[InlineQueryResult]) -> None:
             "gameinfo",
             sticker_file_id=c.STICKERS['option_info'],
             input_message_content=game_info(game),
-        )
-    )
-
-
-def add_pass(results: list[InlineQueryResult], game: Game) -> None:
-    """Add option to pass"""
-    results.append(
-        Sticker(
-            "pass",
-            sticker_file_id=c.STICKERS['option_pass'],
-            input_message_content=InputTextMessageContent(
-                __('Pass', multi=game.translate)
-            ),
         )
     )
 
@@ -215,8 +265,8 @@ def add_call_bluff(results: list[InlineQueryResult], game: Game) -> None:
     )
 
 
-# Remember how the card was sent even if the player changes settings with
-# the hand still open. Telegram only returns the result ID on selection.
+# bot_<card>@<user> records both the delivery choice and the mention shown
+# in the inline message. Either can change while the hand is open.
 BOT_STICKER_PREFIX = 'bot_'
 
 
@@ -249,9 +299,16 @@ def add_card(
             .replace('Draw', '+2')
             .replace('Colorchooser', 'Color Chooser')
         )
-        content = InputTextMessageContent(f"Card Played: {name}")
-        if game.mode != 'text':
+        if game.mode == 'text':
+            content = InputTextMessageContent(f"Card Played: {name}")
+        else:
+            assert game.current_player is not None
+            following = game.current_player.next_player_after(card)
             result_id = BOT_STICKER_PREFIX + card_id
+            if following is not None:
+                result_id, content = _mention_next_player(result_id, name, following)
+            else:
+                content = InputTextMessageContent(name)
 
     results.append(
         Sticker(

@@ -241,9 +241,6 @@ def do_play_card(player: Player, card_id: str) -> list[str]:
         if us.stats:
             us.cards_played = (us.cards_played or 0) + 1
 
-    if game.choosing_color:
-        messages.append(__("Please choose a color", multi=game.translate))
-
     if len(player.cards) == 1:
         messages.append("UNO!")
 

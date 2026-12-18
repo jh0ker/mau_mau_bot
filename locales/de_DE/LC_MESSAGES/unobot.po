@@ -297,14 +297,25 @@ msgstr "{name} hat versucht zu schummeln!"
 msgid "Next player: {name}"
 msgstr "Nächster Spieler: {name}"
 
+#, python-brace-format
+msgid "{name}, your turn!"
+msgstr "{name}, du bist dran!"
+
+#, python-brace-format
+msgid "{name}, choose a color!"
+msgstr "{name}, wähle eine Farbe!"
+
+msgid "This color choice has expired."
+msgstr "Diese Farbauswahl ist abgelaufen."
+
+#, python-brace-format
+msgid "Only {name} can choose a color."
+msgstr "Nur {name} darf eine Farbe wählen."
+
 #: bot.py:572
 #, python-format
 msgid "Waiting time for {name} has been reset to 90 seconds"
 msgstr "Die Wartezeit für {name} wurde auf 90 Sekunden zurückgesetzt."
-
-#: bot.py:585
-msgid "Please choose a color"
-msgstr "Bitte wähle eine Farbe"
 
 #: bot.py:591
 #, python-format

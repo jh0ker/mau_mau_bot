@@ -16,6 +16,7 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
+import asyncio
 import html
 import logging
 import os
@@ -100,7 +101,7 @@ from results import (
     add_call_bluff,
     add_card,
     add_choose_color,
-    add_draw,
+    add_draw_or_pass,
     add_gameinfo,
     add_mode_classic,
     add_mode_fast,
@@ -109,7 +110,8 @@ from results import (
     add_no_game,
     add_not_started,
     add_other_cards,
-    add_pass,
+    choice_keyboard,
+    color_callback,
 )
 from shared_vars import application, gm, update_processor
 from simple_commands import help_handler
@@ -119,12 +121,14 @@ from uno_update_processor import topic_id
 from user_setting import user_bot_stickers
 from utils import (
     answer_async,
+    display_color_group,
     display_name,
     drain_background_tasks,
     error,
     fire_and_forget,
     game_is_running,
     log_name,
+    player_mention_html,
     safe_call,
     send_async,
     user_is_creator,
@@ -170,10 +174,37 @@ async def announce(bot: Bot, game: Game, messages: list[str]) -> None:
         await send_async(bot, game.chat.id, text=text, message_thread_id=game.thread_id)
 
 
-async def send_card_sticker(bot: Bot, game: Game, card_id: str) -> None:
-    await safe_call(
+async def send_turn_prompt(
+    bot: Bot, game: Game, *, mention: bool, color: str | None = None
+) -> None:
+    assert game.current_player is not None
+    user = game.current_player.user
+    template = __("Next player: {name}", multi=game.translate)
+    if mention:
+        text = html.escape(template).format(name=player_mention_html(user))
+    else:
+        text = template.format(name=display_name(user))
+    if color is not None:
+        text = html.escape(display_color_group(color, game)) + '\n' + text
+    await send_async(
+        bot,
+        game.chat.id,
+        text=text,
+        parse_mode=ParseMode.HTML if mention else None,
+        reply_markup=choice_keyboard(game.current_player),
+        message_thread_id=game.thread_id,
+    )
+
+
+async def send_card_sticker(
+    bot: Bot, game: Game, card_id: str, reply_markup: InlineKeyboardMarkup | None = None
+) -> Message | None:
+    return await safe_call(
         bot.send_sticker(
-            game.chat.id, sticker=c.STICKERS[card_id], message_thread_id=game.thread_id
+            game.chat.id,
+            sticker=c.STICKERS[card_id],
+            message_thread_id=game.thread_id,
+            reply_markup=reply_markup,
         ),
         game.chat.id,
     )
@@ -390,6 +421,44 @@ async def change_mode(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     await safe_call(context.bot.answer_callback_query(query.id))
     if mode in GAME_MODES and mode != game.mode:
         await set_game_mode(context.bot, game, mode)
+
+
+@game_locales
+@user_locale
+async def choose_color(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Pick a color without reopening the inline hand."""
+    query = update.callback_query
+    assert query is not None and query.data is not None
+    chat = update.effective_chat
+    game = _game_in_chat(chat.id, get_thread_id(update)) if chat else None
+    color = query.data.rsplit(':', 1)[-1]
+    if (
+        game is None
+        or game.current_player is None
+        or color not in c.COLORS
+        or query.data != color_callback(game, color)
+        or not is_action_allowed(game, game.current_player, color)
+    ):
+        await safe_call(
+            context.bot.answer_callback_query(
+                query.id, text=_("This color choice has expired.")
+            )
+        )
+        return
+
+    player = game.current_player
+    if player.user.id != query.from_user.id:
+        text = _("Only {name} can choose a color.").format(name=player.user.first_name)
+        await safe_call(context.bot.answer_callback_query(query.id, text=text))
+        return
+
+    player.anti_cheat += 1
+    game.choose_color(color)
+    start_player_countdown(game, context.job_queue)
+    await asyncio.gather(
+        safe_call(context.bot.answer_callback_query(query.id)),
+        send_turn_prompt(context.bot, game, mention=True, color=color),
+    )
 
 
 @user_locale
@@ -1025,14 +1094,6 @@ async def start_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
                     )
                 )
 
-            choice = [
-                [
-                    InlineKeyboardButton(
-                        text=_("Make your choice!"),
-                        switch_inline_query_current_chat=game.id,
-                    )
-                ]
-            ]
             assert game.current_player is not None
             first_message = __(
                 "First player: {name}\n"
@@ -1056,7 +1117,7 @@ async def start_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
                 context.bot,
                 chat.id,
                 text=first_message,
-                reply_markup=InlineKeyboardMarkup(choice),
+                reply_markup=choice_keyboard(game.current_player),
                 message_thread_id=game.thread_id,
             )
 
@@ -1383,11 +1444,7 @@ async def reply_to_query(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                 add_choose_color(results, game)
                 add_other_cards(player, results, game)
             else:
-                if not player.drew:
-                    add_draw(player, results)
-
-                else:
-                    add_pass(results, game)
+                add_draw_or_pass(player, results)
 
                 if game.bluff_target() is not None:
                     add_call_bluff(results, game)
@@ -1533,11 +1590,17 @@ async def process_result(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         )
         return
 
+    # A normal draw prompts the sender. Other inline prompts record
+    # the player named when the hand opened.
     bot_sticker = base_id.startswith(BOT_STICKER_PREFIX)
-    if bot_sticker:
-        base_id = base_id.removeprefix(BOT_STICKER_PREFIX)
-        if game.mode == 'text' or base_id not in c.STICKERS:
+    prompted_id = str(user.id) if base_id == 'draw' else None
+    base_id = base_id.removeprefix(BOT_STICKER_PREFIX)
+    if '@' in base_id:
+        base_id, prompted_id = base_id.split('@', 1)
+        if not bot_sticker and base_id not in ('draw', 'pass', *c.COLORS):
             return
+    if bot_sticker and (game.mode == 'text' or base_id not in c.STICKERS):
+        return
 
     if not is_action_allowed(game, player, base_id):
         # A result list the client cached, or a move that already happened.
@@ -1568,35 +1631,27 @@ async def process_result(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         messages += reset_waiting_time(player)
         messages += do_play_card(player, base_id)
 
-    running = game_is_running(game)
-    if running:
+    next_player = None
+    if game_is_running(game):
         start_player_countdown(game, context.job_queue)
+        assert game.current_player is not None
+        next_player = game.current_player
 
+    # A changed seating order or failed sticker needs a separate turn prompt.
+    prompted = next_player is not None and prompted_id == str(next_player.user.id)
     if bot_sticker:
-        await send_card_sticker(context.bot, game, base_id)
+        sticker = await send_card_sticker(
+            context.bot,
+            game,
+            base_id,
+            reply_markup=choice_keyboard(next_player) if prompted else None,
+        )
+        prompted = prompted and sticker is not None
 
     await announce(context.bot, game, messages)
 
-    if running:
-        assert game.current_player is not None
-        nextplayer_message = __("Next player: {name}", multi=game.translate).format(
-            name=display_name(game.current_player.user)
-        )
-        choice = [
-            [
-                InlineKeyboardButton(
-                    text=_("Make your choice!"),
-                    switch_inline_query_current_chat=game.id,
-                )
-            ]
-        ]
-        await send_async(
-            context.bot,
-            chat.id,
-            text=nextplayer_message,
-            reply_markup=InlineKeyboardMarkup(choice),
-            message_thread_id=game.thread_id,
-        )
+    if next_player is not None and not prompted:
+        await send_turn_prompt(context.bot, game, mention=prompted_id is not None)
 
 
 def reset_waiting_time(player: Player) -> list[str]:
@@ -1685,6 +1740,7 @@ def main() -> None:
     application.add_handler(InlineQueryHandler(reply_to_query))
     application.add_handler(ChosenInlineResultHandler(process_result))
     application.add_handler(CallbackQueryHandler(change_mode, pattern=r'^mode:'))
+    application.add_handler(CallbackQueryHandler(choose_color, pattern=r'^color:'))
     application.add_handler(CallbackQueryHandler(select_game))
     # Handlers read update.message, which is None for edited messages.
     new_msg = filters.UpdateType.MESSAGE

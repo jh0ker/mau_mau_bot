@@ -41,6 +41,7 @@ class Game:
     current_player: Player | None = None
     reversed = False
     choosing_color = False
+    color_choice_number = 0  # Old buttons must expire even if the same player rejoins.
     started = False
     draw_counter = 0
     players_won = 0
@@ -178,6 +179,7 @@ class Game:
             self.turn()
         else:
             self.choosing_color = True
+            self.color_choice_number += 1
 
     def choose_color(self, color: str) -> None:
         """Carries out the color choosing and turns the game"""
