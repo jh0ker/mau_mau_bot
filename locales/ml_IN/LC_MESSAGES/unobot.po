@@ -175,7 +175,7 @@ msgstr "ഗെയിം തുടങ്ങി കഴിഞ്ഞു."
 #: bot.py:281
 msgid ""
 "At least {minplayers} players must /join the game before you can start it"
-msgstr "ഗെയിം ആരംഭിക്കുന്നതിന് മുമ്പ് കുറഞ്ഞത് {miniplayer} /join ചെയ്യണം."
+msgstr "ഗെയിം ആരംഭിക്കുന്നതിന് മുമ്പ് കുറഞ്ഞത് {minplayers} /join ചെയ്യണം."
 
 #: bot.py:297
 #, python-format

@@ -369,7 +369,9 @@ async def set_game_mode(bot: Bot, game: Game, mode: str) -> None:
     await send_async(
         bot,
         game.chat.id,
-        text=__("Gamemode changed to {mode}").format(mode=mode_name(mode)),
+        text=__("Gamemode changed to {mode}", multi=game.translate).format(
+            mode=mode_name(mode)
+        ),
         message_thread_id=game.thread_id,
     )
     if game.lobby_message_id is not None:
@@ -384,6 +386,7 @@ async def set_game_mode(bot: Bot, game: Game, mode: str) -> None:
         )
 
 
+@game_locales
 @user_locale
 async def change_mode(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handler for the mode buttons under the /new reply"""
@@ -1076,7 +1079,8 @@ async def start_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
                 chat.id,
                 text=__(
                     "At least {minplayers} players must /join the game "
-                    "before you can start it"
+                    "before you can start it",
+                    multi=game.translate,
                 ).format(minplayers=MIN_PLAYERS),
                 message_thread_id=game.thread_id,
             )

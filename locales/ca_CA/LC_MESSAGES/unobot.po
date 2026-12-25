@@ -123,7 +123,7 @@ msgstr "Ja t'has unit a la partida. Inicia-la amb /start"
 
 #: bot.py:167
 msgid "Joined the game"
-msgstr "{name} s'ha unit a la partida"
+msgstr "S'ha unit a la partida"
 
 #: bot.py:179 bot.py:191
 msgid "You are not playing in a game in this group."

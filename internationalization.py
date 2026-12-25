@@ -193,16 +193,12 @@ def game_locale_stack(game: Game) -> list[str]:
 def game_locales(func: Handler) -> Handler:
     @wraps(func)
     async def wrapped(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-        user, chat, thread_id = _user_chat_from_update(update)
-        player = (
-            gm.player_for_user_in_chat(user, chat, thread_id=thread_id)
-            if user is not None and chat is not None
-            else None
-        )
+        _user, chat, thread_id = _user_chat_from_update(update)
+        game = gm.game_for_chat_topic(chat.id, thread_id) if chat is not None else None
 
         new_stack = list(_locale_stack.get([]))
-        if player:
-            for loc in game_locale_stack(player.game):
+        if game:
+            for loc in game_locale_stack(game):
                 if loc not in new_stack:
                     new_stack.append(loc)
 

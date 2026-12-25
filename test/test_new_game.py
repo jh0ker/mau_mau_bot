@@ -26,6 +26,7 @@ import pytest
 from telegram import Chat, User
 
 import bot
+import internationalization
 import utils
 from shared_vars import gm
 
@@ -303,6 +304,50 @@ async def test_only_the_creator_changes_the_mode_with_a_button():
     assert message_id == 101
     assert 'Game mode: 🐉 Wild' in text
     assert markup is not None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('creator_joined', [True, False])
+@pytest.mark.parametrize('translate', [True, False])
+async def test_mode_change_follows_the_translation_setting(
+    monkeypatch, translate, creator_joined
+):
+    langs = {CREATOR.id: 'en_US', STRANGER.id: 'de_DE'}
+    monkeypatch.setattr(internationalization, 'user_locale_code', langs.get)
+    context = _context()
+    await bot.new_game(_new_update(CREATOR), context)
+    game = gm.game_for_chat_topic(CHAT.id, None)
+    assert game is not None
+    game.mode = 'classic'
+    game.translate = translate
+    if creator_joined:
+        gm.join_game(CREATOR, CHAT)
+    gm.join_game(STRANGER, CHAT)
+
+    await bot.change_mode(_tap(CREATOR, game, 'wild'), context)
+
+    lines = _texts(context)[-1].split('\n')
+    assert 'Gamemode changed to 🐉 Wild' in lines
+    assert ('Spielmodus auf 🐉 Wild geändert' in lines) is translate
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    'lang, expected',
+    [('de_DE', 'müssen mindestens 2 Spieler'), ('ml_IN', 'കുറഞ്ഞത് 2 /join')],
+)
+async def test_too_few_players_message_is_translated(monkeypatch, lang, expected):
+    monkeypatch.setattr(internationalization, 'user_locale_code', lambda _id: lang)
+    monkeypatch.setattr(bot, 'MIN_PLAYERS', 2)
+    game = gm.new_game(CHAT)
+    game.translate = True
+    gm.join_game(CREATOR, CHAT)
+    context = _context()
+
+    await bot.start_game(_new_update(CREATOR), context)
+
+    assert not game.started
+    assert expected in _texts(context)[-1]
 
 
 @pytest.mark.asyncio
