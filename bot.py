@@ -1455,17 +1455,18 @@ async def reply_to_query(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             and inline_query.chat_type == game.chat.type
         )
 
-        if wrong_chat or (game.started and player is not game.current_player):
-            for card in sorted(player.cards):
-                add_card(game, card, results, can_play=False)
-        elif not game.started:
-            if user_is_creator(user, game):
+        if not game.started:
+            if user_is_creator(user, game) and not wrong_chat:
                 add_mode_classic(results)
                 add_mode_fast(results)
                 add_mode_wild(results)
                 add_mode_text(results)
             else:
                 add_not_started(results)
+
+        elif wrong_chat or player is not game.current_player:
+            for card in sorted(player.cards):
+                add_card(game, card, results, can_play=False)
 
         else:
             if game.choosing_color:
@@ -1513,7 +1514,11 @@ async def reply_to_query(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                 for card, can_play in later:
                     add_card(game, card, results, can_play=False)
 
-        if len(gm.userid_players.get(user_id, ())) > 1:
+        if wrong_chat:
+            switch = _("Wrong chat! Your game is in {group}.").format(
+                group=game_title(game)
+            )
+        elif len(gm.userid_players.get(user_id, ())) > 1:
             switch = _('Current game: {game}').format(game=game_title(game))
     else:
         add_no_game(results)

@@ -23,7 +23,7 @@ In Classic, Sanic and Wild, you send card stickers yourself by default. To keep 
 
 With bot-sent stickers enabled, your message mentions the next player when the turn changes hands (for example, **❤️3 → @bob**). The bot sends the matching sticker with a **Bob, your turn!** button. If the turn order changes while your hand is open or the sticker can't be sent, the bot announces the next player separately.
 
-Use the turn button to open the right game. If you type the bot's username by hand, the bot sends a separate turn prompt in the game's chat or topic. In chats of a different type, you can only preview your cards. Telegram does not tell the bot which group or topic received an inline result.
+Use the turn button to open the right game. If you type the bot's username by hand, the bot sends a separate turn prompt in the game's chat or topic. In chats of a different type, you can only preview your cards, and a button above them names the group your game is in. Telegram does not tell the bot which group or topic received an inline result.
 
 After a normal draw, tap **Play or pass** to open your hand. You decide when to pass even if the card is unplayable. After playing a color chooser or +4, tap a color directly under the card or open your hand to check your cards first. When you pick a color, pass or draw a penalty, the same message mentions the next player and includes their turn button.
 

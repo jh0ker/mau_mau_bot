@@ -309,6 +309,10 @@ msgstr "{name}, spielen oder passen!"
 msgid "{name}, choose a color!"
 msgstr "{name}, wähle eine Farbe!"
 
+#, python-brace-format
+msgid "Wrong chat! Your game is in {group}."
+msgstr "Falscher Chat! Dein Spiel läuft in {group}."
+
 msgid "This color choice has expired."
 msgstr "Diese Farbauswahl ist abgelaufen."
 

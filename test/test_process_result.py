@@ -41,15 +41,17 @@ class FakeBot:
         self.sent = []
         self.answered = []
         self.offsets = []
+        self.buttons = []
 
     async def send_message(self, chat_id, text=None, **kwargs):
         self.sent.append(text)
         await asyncio.sleep(0)
 
     async def answer_inline_query(
-        self, inline_query_id, results, current_offset=None, **kwargs
+        self, inline_query_id, results, current_offset=None, button=None, **kwargs
     ):
         self.answered.append(results)
+        self.buttons.append(button)
         self.offsets.append(current_offset)
 
 
@@ -1089,6 +1091,31 @@ async def test_incompatible_chat_type_can_only_preview_cards_even_with_game_id(
     )
     assert _cards(context.bot.answered[0]) == ['grey', 'grey']
     assert len(context.bot.answered[0]) == 2
+    (button,) = context.bot.buttons
+    assert button.text == 'Wrong chat! Your game is in Group.'
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('is_creator', [True, False])
+async def test_lobby_opened_from_another_chat_type_names_the_right_group(is_creator):
+    game = gm.new_game(CHAT)
+    user = _user(1)
+    gm.join_game(user, CHAT)
+    if is_creator:
+        game.owner.append(user.id)
+    context = _context()
+
+    await bot.reply_to_query(_inline_query(user, game.id, chat_type='private'), context)
+
+    (result,) = context.bot.answered[0]
+    assert result.title == "The game wasn't started yet"
+    (button,) = context.bot.buttons
+    assert button.text == 'Wrong chat! Your game is in Group.'
+
+    # In a chat of the right type the creator still gets the modes.
+    await bot.reply_to_query(_inline_query(user, game.id), context)
+    assert len(context.bot.answered[1]) == (4 if is_creator else 1)
+    assert context.bot.buttons[1] is None
 
 
 @pytest.mark.asyncio

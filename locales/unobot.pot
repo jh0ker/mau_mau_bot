@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: uno_bot 1.0\n"
 "Report-Msgid-Bugs-To: uno@jhoeke.de\n"
-"POT-Creation-Date: 2026-12-18 03:31+0100\n"
+"POT-Creation-Date: 2026-12-25 04:05+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -135,7 +135,7 @@ msgstr ""
 msgid "Gamemode changed to {mode}"
 msgstr ""
 
-#: bot.py:397 bot.py:1583
+#: bot.py:397 bot.py:1588
 msgid "This game has already ended."
 msgstr ""
 
@@ -147,7 +147,7 @@ msgstr ""
 msgid "Only the game creator can change the game mode."
 msgstr ""
 
-#: bot.py:448
+#: bot.py:448 bot.py:1617
 msgid "This color choice has expired."
 msgstr ""
 
@@ -314,21 +314,26 @@ msgid_plural "Please wait {time} seconds"
 msgstr[0] ""
 msgstr[1] ""
 
-#: bot.py:1517
+#: bot.py:1518
+#, python-brace-format
+msgid "Wrong chat! Your game is in {group}."
+msgstr ""
+
+#: bot.py:1522
 #, python-brace-format
 msgid "Current game: {game}"
 msgstr ""
 
-#: bot.py:1588
+#: bot.py:1593
 msgid "You are no longer in this game."
 msgstr ""
 
-#: bot.py:1611
+#: bot.py:1628
 #, python-brace-format
 msgid "Cheat attempt by {name}"
 msgstr ""
 
-#: bot.py:1699
+#: bot.py:1716
 #, python-brace-format
 msgid "Waiting time for {name} has been reset to {time} seconds"
 msgstr ""
