@@ -13,6 +13,7 @@ notify_me - Get a message when there's a new game in this group
 help - How to use this bot? 
 modes - Explanation of game modes
 settings - Language and other settings 
+toggle_bot_stickers - Switch who sends your card stickers
 stats - Show statistics 
 source - See source information 
 news - All news about this bot

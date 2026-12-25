@@ -49,9 +49,9 @@ msgstr ""
 "{name} đã hết thời gian và đã bị xóa khỏi trò chơi!\n"
 "Trò chơi kết thúc."
 
-#: actions.py:101
-msgid "Please choose a color"
-msgstr "Hãy chọn một màu may mắn"
+#, python-brace-format
+msgid "{name}, choose a color!"
+msgstr "{name}: Hãy chọn một màu may mắn"
 
 #: actions.py:108
 #, python-brace-format

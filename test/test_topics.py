@@ -188,7 +188,9 @@ async def test_inline_button_names_the_topic_of_the_current_game():
     context = _context()
 
     query = SimpleNamespace(
-        inline_query=SimpleNamespace(from_user=user, id='q1', query='', offset=''),
+        inline_query=SimpleNamespace(
+            from_user=user, id='q1', query='', offset='', chat_type=CHAT.type
+        ),
         effective_user=user,
         effective_chat=None,
         effective_message=None,

@@ -166,7 +166,7 @@ class GameManager:
     def player_for_query(self, user_id: int, query: str) -> Player | None:
         """Return the ``Player`` an inline query is for, or ``None``.
 
-        The "Make your choice!" button puts the game id in the query. Any
+        The turn button puts the game id in the query. Any
         other query, or the id of a game the user is not in, means the
         user's current game.
         """

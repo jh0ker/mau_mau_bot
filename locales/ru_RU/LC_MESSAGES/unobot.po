@@ -297,9 +297,9 @@ msgstr "Следующий игрок: {name}"
 msgid "Waiting time for {name} has been reset to 90 seconds"
 msgstr "Время на ход для {name} было сброшено до 90 секунд."
 
-#: bot.py:585
-msgid "Please choose a color"
-msgstr "Пожалуйста, выберите цвет"
+#, python-brace-format
+msgid "{name}, choose a color!"
+msgstr "{name}: Пожалуйста, выберите цвет"
 
 #: bot.py:591
 #, python-format

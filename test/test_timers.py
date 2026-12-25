@@ -36,10 +36,12 @@ class FakeBot:
     def __init__(self, fail_sticker=False):
         self.sent = []
         self.stickers = []
+        self.markups = []
         self.fail_sticker = fail_sticker
 
     async def send_message(self, chat_id, text=None, **kwargs):
         self.sent.append(text)
+        self.markups.append(kwargs.get('reply_markup'))
         await asyncio.sleep(0)
 
     async def send_sticker(self, chat_id, sticker=None, **kwargs):
@@ -174,8 +176,38 @@ async def test_live_timer_skips_the_current_player_and_rearms():
     assert game.current_player is not current
     assert len(current.cards) == cards_before + 1
     assert 'Next player' in context.bot.sent[0]
+    assert context.bot.markups == [bot.choice_keyboard(game.current_player)]
     assert len(queue.scheduled) == 2
     assert game.job is queue.scheduled[-1]
+
+
+@pytest.mark.asyncio
+async def test_color_timeout_prompts_next_player_before_retiring_the_keyboard():
+    from unittest.mock import AsyncMock
+
+    game = _fast_game(_user(1), _user(2), _user(3))
+    current = game.current_player
+    current.cards.append(c.from_str(c.CHOOSE))
+    current.play(c.from_str(c.CHOOSE))
+    game.color_message_id = 123
+    queue = FakeJobQueue()
+    actions.start_player_countdown(game, queue)
+    telegram = AsyncMock()
+    await _fire(queue.scheduled[-1], telegram)
+    await bot.drain_background_tasks()
+
+    assert [call[0] for call in telegram.method_calls] == [
+        'send_message',
+        'send_message',
+        'edit_message_reply_markup',
+    ]
+    assert telegram.send_message.await_args.kwargs[
+        'reply_markup'
+    ] == bot.choice_keyboard(current.next)
+    telegram.edit_message_reply_markup.assert_awaited_once_with(
+        chat_id=CHAT.id, message_id=123, reply_markup=None
+    )
+    assert game.color_message_id is None
 
 
 def test_timer_carries_the_locales_of_the_game_not_the_caller():
@@ -229,6 +261,9 @@ async def test_start_sends_the_opening_card():
     await bot.start_game(_message_update(_user(1)), context)
 
     assert context.bot.stickers == [c.STICKERS[str(game.last_card)]]
+    button = context.bot.markups[-1].inline_keyboard[0][0]
+    assert button.text == f'{game.current_player.user.first_name}, your turn!'
+    assert button.switch_inline_query_current_chat == game.id
 
 
 @pytest.mark.asyncio

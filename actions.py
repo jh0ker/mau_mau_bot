@@ -16,6 +16,7 @@ from config import (
 from errors import DeckEmptyError, NotEnoughPlayersError
 from internationalization import __, game_locale_stack, locale_stack
 from promotions import send_promotion
+from results import choice_keyboard
 from shared_vars import gm
 from user_setting import UserSetting
 from utils import (
@@ -24,14 +25,51 @@ from utils import (
     fire_and_forget,
     game_is_running,
     log_name,
+    safe_call,
     send_async,
 )
 
 if TYPE_CHECKING:
+    from telegram import Bot
+
     from game import Game
     from player import Player
 
 logger = logging.getLogger(__name__)
+
+
+def clear_color_keyboard(bot: Bot, game: Game) -> None:
+    """Best-effort cleanup after the turn prompt has gone out."""
+    message_id = game.color_message_id
+    if message_id is None:
+        return
+    game.color_message_id = None
+    fire_and_forget(
+        safe_call(
+            bot.edit_message_reply_markup(
+                chat_id=game.chat.id, message_id=message_id, reply_markup=None
+            ),
+            game.chat.id,
+        )
+    )
+
+
+async def announce(
+    bot: Bot, game: Game, messages: list[str], *, prompt_next: bool = False
+) -> None:
+    """Send notices in order, optionally putting the turn button on the last one."""
+    for i, text in enumerate(messages):
+        markup = None
+        if prompt_next and i == len(messages) - 1 and game_is_running(game):
+            assert game.current_player is not None
+            markup = choice_keyboard(game.current_player)
+        await send_async(
+            bot,
+            game.chat.id,
+            text=text,
+            message_thread_id=game.thread_id,
+            reply_markup=markup,
+        )
 
 
 def end_game(game: Game, reason: str) -> None:
@@ -241,9 +279,6 @@ def do_play_card(player: Player, card_id: str) -> list[str]:
         if us.stats:
             us.cards_played = (us.cards_played or 0) + 1
 
-    if game.choosing_color:
-        messages.append(__("Please choose a color", multi=game.translate))
-
     if len(player.cards) == 1:
         messages.append("UNO!")
 
@@ -398,10 +433,5 @@ async def skip_job(context: ContextTypes.DEFAULT_TYPE) -> None:
             messages = do_skip(player)
             if game_is_running(game):
                 start_player_countdown(game, job_queue)
-            for text in messages:
-                await send_async(
-                    context.bot,
-                    game.chat.id,
-                    text=text,
-                    message_thread_id=game.thread_id,
-                )
+            await announce(context.bot, game, messages, prompt_next=True)
+            clear_color_keyboard(context.bot, game)

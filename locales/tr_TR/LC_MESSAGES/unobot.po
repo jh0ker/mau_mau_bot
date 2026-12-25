@@ -46,9 +46,9 @@ msgid ""
 msgstr "{name}’ın süresi doldu ve oyundan çıkarıldı!\n"
 "Oyun sona erdi."
 
-#: actions.py:101
-msgid "Please choose a color"
-msgstr "Lütfen bir renk seçin"
+#, python-brace-format
+msgid "{name}, choose a color!"
+msgstr "{name}: Lütfen bir renk seçin"
 
 #: actions.py:108
 #, python-brace-format

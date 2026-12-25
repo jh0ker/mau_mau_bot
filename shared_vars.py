@@ -17,6 +17,7 @@
 
 import os
 
+from pony.orm import db_session
 from telegram.ext import AIORateLimiter, Application
 
 import topic  # noqa: F401  defines the entity before generate_mapping
@@ -27,6 +28,11 @@ from game_manager import GameManager
 from uno_update_processor import UnoUpdateProcessor
 
 db.bind('sqlite', os.getenv('UNO_DB', 'uno.sqlite3'), create_db=True)
+# Pony creates missing tables but doesn't add columns to existing ones.
+with db_session:
+    columns = {row[1] for row in db.execute('PRAGMA table_info(UserSetting)')}
+    if columns and 'bot_stickers' not in columns:
+        db.execute('ALTER TABLE UserSetting ADD COLUMN bot_stickers BOOLEAN DEFAULT 0')
 db.generate_mapping(create_tables=True)
 
 gm = GameManager()
