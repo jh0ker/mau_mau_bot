@@ -18,6 +18,7 @@
 """Chosen inline results only act when they are a legal move right now."""
 
 import asyncio
+from collections import Counter
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -28,6 +29,7 @@ from telegram.error import Forbidden, RetryAfter
 
 import bot
 import card as c
+import load_stats
 import settings
 from internationalization import user_locale_code
 from shared_vars import gm
@@ -1317,3 +1319,66 @@ async def test_inline_offset_from_the_client_must_be_a_number():
     )
 
     assert context.bot.offsets == ['']
+
+
+@pytest.fixture
+def features(monkeypatch):
+    counts = Counter()
+    monkeypatch.setattr(load_stats, 'feature_counts', counts)
+    return counts
+
+
+@pytest.mark.asyncio
+async def test_colors_are_counted_by_button_and_list(features):
+    game = _started_game(_user(1), _user(2))
+    context = _context()
+    context.bot = AsyncMock()
+    for by_button in (True, False):
+        current = game.current_player
+        current.cards = [c.from_str(c.CHOOSE), c.Card(c.BLUE, '2'), c.Card(c.RED, '1')]
+        game.last_card = c.Card(c.RED, '5')
+        await _act(current, c.CHOOSE, context)
+        markup = context.bot.send_message.await_args.kwargs['reply_markup']
+        if by_button:
+            red = markup.inline_keyboard[1][0]
+            await bot.choose_color(_tap_color(current, red), context)
+        else:
+            await _act(current, c.RED, context)
+    await bot.drain_background_tasks()
+
+    assert features == {'color button': 1, 'color list': 1}
+
+
+@pytest.mark.asyncio
+async def test_sticker_setting_is_counted_when_it_changes(sticker_users, features):
+    user = sticker_users[0]
+    await _toggle_stickers(user)
+    await settings._set_bot_stickers(AsyncMock(), _message_update(user).message, True)
+    assert features == {'bot stickers on': 1}
+    await _toggle_stickers(user)
+    assert features == {'bot stickers on': 1, 'bot stickers off': 1}
+
+
+@pytest.mark.asyncio
+async def test_mode_changes_are_counted_by_button_and_list(features):
+    creator = _user(1)
+    game = gm.new_game(CHAT)
+    game.mode = 'classic'
+    game.owner.append(creator.id)
+    gm.join_game(creator, CHAT)
+    player = gm.player_for_user_in_chat(creator, CHAT)
+    context = _context()
+    context.bot = AsyncMock()
+
+    # Picking the current mode again changes nothing and does not count.
+    for mode in ('wild', 'wild'):
+        await _act(player, f'mode_{mode}', context)
+    for mode in ('fast', 'fast'):
+        update = _message_update(creator)
+        update.callback_query = SimpleNamespace(
+            id='tap', from_user=creator, data=f'mode:{game.id}:{mode}', message=None
+        )
+        await bot.change_mode(update, context)
+
+    assert game.mode == 'fast'
+    assert features == {'mode list': 1, 'mode button': 1}

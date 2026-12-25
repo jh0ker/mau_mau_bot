@@ -424,6 +424,7 @@ async def change_mode(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
     await safe_call(context.bot.answer_callback_query(query.id))
     if mode in GAME_MODES and mode != game.mode:
+        load_stats.feature_counts['mode button'] += 1
         await set_game_mode(context.bot, game, mode)
 
 
@@ -457,6 +458,7 @@ async def choose_color(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         return
 
     player.anti_cheat += 1
+    load_stats.feature_counts['color button'] += 1
     game.choose_color(color)
     start_player_countdown(game, context.job_queue)
     await asyncio.gather(
@@ -1599,6 +1601,8 @@ async def process_result(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         mode = base_id[5:]
         if mode not in GAME_MODES or game.started or not user_is_creator(user, game):
             return
+        if mode != game.mode:
+            load_stats.feature_counts['mode list'] += 1
         await set_game_mode(context.bot, game, mode)
         return
     if len(base_id) == 36:  # UUID-only result (legacy "other cards" placeholder)
@@ -1667,6 +1671,7 @@ async def process_result(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     elif base_id == 'pass':
         game.turn()
     elif base_id in c.COLORS:
+        load_stats.feature_counts['color list'] += 1
         game.choose_color(base_id)
     else:
         messages += reset_waiting_time(player)

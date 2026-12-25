@@ -19,6 +19,7 @@ from pony.orm import db_session
 from telegram import Bot, Message, ReplyKeyboardMarkup, Update
 from telegram.ext import CommandHandler, ContextTypes, MessageHandler, filters
 
+import load_stats
 from internationalization import _, user_locale, user_locale_code
 from locales import available_locales
 from shared_vars import application
@@ -78,9 +79,13 @@ async def _set_bot_stickers(
     assert user is not None
     with db_session:
         us: UserSetting = UserSetting.get(id=user.id) or UserSetting(id=user.id)
+        changed = bool(us.bot_stickers) != enabled
         us.bot_stickers = enabled
         keyboard = _settings_keyboard(us) if refresh_keyboard else None
     user_bot_stickers.cache_clear()
+    if changed:
+        name = 'bot stickers on' if enabled else 'bot stickers off'
+        load_stats.feature_counts[name] += 1
 
     if message.chat.type != 'private':
         text = (

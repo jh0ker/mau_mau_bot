@@ -15,9 +15,9 @@
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 
-"""Logs update counts, event loop lag, CPU, garbage collection, game count
-and memory at a fixed interval, to tell growing load apart from slowdown over
-uptime. A watchdog thread logs where the event loop
+"""Logs update counts, event loop lag, CPU, garbage collection, game count,
+memory, cache sizes and feature use at a fixed interval, to tell growing load
+apart from slowdown over uptime. A watchdog thread logs where the event loop
 is stuck when it stalls."""
 
 import asyncio
@@ -34,7 +34,10 @@ from typing import Any
 from telegram import Update
 from telegram.ext import Application, ContextTypes, TypeHandler
 
-from shared_vars import gm
+import utils
+from internationalization import user_locale_code
+from shared_vars import gm, update_processor
+from user_setting import user_bot_stickers
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +53,7 @@ WATCHDOG_INTERVAL = 0.1
 heartbeat = {'last': 0.0, 'wait_start': 0.0, 'longest_gap': 0.0}
 
 update_counts: Counter[str] = Counter()
+feature_counts: Counter[str] = Counter()
 # Collections of every generation: Python 3.14 numbers them differently.
 gc_stats = {'runs': 0, 'total': 0.0, 'max': 0.0}
 _gc_start: float | None = None
@@ -96,16 +100,29 @@ def rss_mib() -> float | None:
     return pages * os.sysconf('SC_PAGE_SIZE') / 2**20
 
 
+def cache_sizes() -> str:
+    """Entries in everything that can grow with uptime rather than with load."""
+    return (
+        f'admins {len(utils._admin_cache)}'
+        f', locales {user_locale_code.cache_info().currsize}'
+        f', bot stickers {user_bot_stickers.cache_info().currsize}'
+        f', reminders {sum(map(len, gm.remind_dict.values()))}'
+        f' in {len(gm.remind_dict)} chats'
+        f', chat aliases {len(update_processor._chat_aliases)}'
+    )
+
+
 def report(lags: list[float], seconds: float, cpu_seconds: float) -> None:
     total = sum(update_counts.values())
     kinds = ', '.join(f'{kind} {n}' for kind, n in update_counts.most_common())
+    features = ', '.join(f'{name} {n}' for name, n in feature_counts.most_common())
     mean_lag = sum(lags) / len(lags) if lags else 0.0
     max_lag = max(lags, default=0.0)
     rss = rss_mib()
     logger.info(
         "%d updates in %.0f s (%.1f/s)%s | loop lag mean %.0f ms, max %.0f ms"
         " | CPU %.0f%% | GC %d runs, %.0f ms total, max %.0f ms"
-        " | %d games, %d players | RSS %s",
+        " | %d games, %d players | RSS %s | caches: %s%s",
         total,
         seconds,
         total / seconds if seconds else 0.0,
@@ -119,8 +136,11 @@ def report(lags: list[float], seconds: float, cpu_seconds: float) -> None:
         len(gm.games_by_id),
         len(gm.userid_current),
         f'{rss:.0f} MiB' if rss is not None else 'n/a',
+        cache_sizes(),
+        f' | features: {features}' if features else '',
     )
     update_counts.clear()
+    feature_counts.clear()
     gc_stats.update(runs=0, total=0.0, max=0.0)
 
 

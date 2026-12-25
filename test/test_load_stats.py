@@ -39,6 +39,8 @@ def test_report_logs_counts_and_resets(caplog):
     load_stats.update_counts.clear()
     load_stats.update_counts.update({'inline_query': 3, 'message': 1})
     load_stats.gc_stats.update(runs=4, total=0.012, max=0.005)
+    load_stats.feature_counts.clear()
+    load_stats.feature_counts.update({'color list': 1, 'color button': 2})
 
     with caplog.at_level(logging.INFO, logger='load_stats'):
         load_stats.report([0.0, 0.25], 2.0, 0.5)
@@ -47,7 +49,10 @@ def test_report_logs_counts_and_resets(caplog):
     assert line.startswith('4 updates in 2 s (2.0/s): inline_query 3, message 1')
     assert 'loop lag mean 125 ms, max 250 ms' in line
     assert 'CPU 25% | GC 4 runs, 12 ms total, max 5 ms' in line
+    assert 'caches: admins ' in line
+    assert line.endswith(' | features: color button 2, color list 1')
     assert not load_stats.update_counts
+    assert not load_stats.feature_counts
     assert load_stats.gc_stats == {'runs': 0, 'total': 0.0, 'max': 0.0}
 
 
@@ -86,6 +91,18 @@ def test_zero_interval_disables():
     load_stats.stop()
     load_stats.start(0)
     assert load_stats._task is None
+
+
+def test_cache_sizes_count_entries_in_every_cache(monkeypatch):
+    monkeypatch.setattr(load_stats.utils, '_admin_cache', {1: ([5], 0.0)})
+    monkeypatch.setattr(load_stats.gm, 'remind_dict', {1: {5, 6}, 2: {7}})
+    monkeypatch.setattr(load_stats.update_processor, '_chat_aliases', {-1009: -9})
+    load_stats.user_locale_code.cache_clear()
+    load_stats.user_bot_stickers.cache_clear()
+
+    assert load_stats.cache_sizes() == (
+        'admins 1, locales 0, bot stickers 0, reminders 3 in 2 chats, chat aliases 1'
+    )
 
 
 @pytest.fixture
