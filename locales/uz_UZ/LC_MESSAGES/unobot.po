@@ -49,9 +49,9 @@ msgstr ""
 "{name}ning vaqti tugadi va oʻyindan olib tashlandi!\n"
 "Oʻyin tugadi."
 
-#: actions.py:101
-msgid "Please choose a color"
-msgstr "Iltimos, rang tanlang"
+#, python-brace-format
+msgid "{name}, choose a color!"
+msgstr "{name}: Iltimos, rang tanlang"
 
 #: actions.py:108
 #, python-brace-format

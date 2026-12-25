@@ -296,9 +296,9 @@ msgstr "അടുത്ത കളിക്കാരൻ : {name}"
 msgid "Waiting time for {name} has been reset to {time} seconds"
 msgstr "{name} നു വേണ്ടി കാതിരിക്കാനുള്ള സമയം {time} ലേക്ക് റീസെറ്റ് ചെയ്തു."
 
-#: bot.py:585
-msgid "Please choose a color"
-msgstr "നിറം തിരഞ്ഞെടുക്കുക."
+#, python-brace-format
+msgid "{name}, choose a color!"
+msgstr "{name}: നിറം തിരഞ്ഞെടുക്കുക."
 
 #: bot.py:591
 #, python-format

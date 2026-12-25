@@ -292,9 +292,9 @@ msgstr "अगला खिलाड़ी: {name}."
 msgid "Waiting time for {name} has been reset to {time} seconds"
 msgstr "प्रतीक्षा समय {name} पुन: प्रारंभ करें {time} सेकंड"
 
-#: bot.py:585
-msgid "Please choose a color"
-msgstr "कृपया किसी रंग का चयन करें"
+#, python-brace-format
+msgid "{name}, choose a color!"
+msgstr "{name}: कृपया किसी रंग का चयन करें"
 
 #: bot.py:591
 #, python-format

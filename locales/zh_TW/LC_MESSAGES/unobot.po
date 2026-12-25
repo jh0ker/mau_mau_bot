@@ -60,9 +60,9 @@ msgstr ""
 "{name} 已逾時，且已將其從此場遊戲移除!\n"
 "遊戲結束。"
 
-#: actions.py:101
-msgid "Please choose a color"
-msgstr "請選擇顏色。"
+#, python-brace-format
+msgid "{name}, choose a color!"
+msgstr "{name}: 請選擇顏色。"
 
 #: actions.py:108
 #, python-brace-format

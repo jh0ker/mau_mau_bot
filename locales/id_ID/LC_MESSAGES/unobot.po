@@ -296,9 +296,9 @@ msgstr "Pemain berikutnya: {name}"
 msgid "Waiting time for {name} has been reset to 90 seconds"
 msgstr "Waktu tunggu terhadap {name} telah dikembalikan menjadi 90 detik"
 
-#: bot.py:585
-msgid "Please choose a color"
-msgstr "Silakan pilih warna"
+#, python-brace-format
+msgid "{name}, choose a color!"
+msgstr "{name}: Silakan pilih warna"
 
 #: bot.py:591
 #, python-format

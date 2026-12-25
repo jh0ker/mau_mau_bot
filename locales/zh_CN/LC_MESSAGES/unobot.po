@@ -60,9 +60,9 @@ msgstr ""
 "{name} 已经被连续跳过了 4 次。\n"
 "游戏结束。"
 
-#: actions.py:101
-msgid "Please choose a color"
-msgstr "请选择颜色"
+#, python-brace-format
+msgid "{name}, choose a color!"
+msgstr "{name}: 请选择颜色"
 
 #: actions.py:108
 #, python-brace-format
