@@ -73,9 +73,11 @@ def _context():
     return SimpleNamespace(bot=FakeBot(), job_queue=FakeJobQueue())
 
 
-def _chosen(user, result_id):
+def _chosen(user, result_id, inline_message_id=None):
     return SimpleNamespace(
-        chosen_inline_result=SimpleNamespace(from_user=user, result_id=result_id),
+        chosen_inline_result=SimpleNamespace(
+            from_user=user, result_id=result_id, inline_message_id=inline_message_id
+        ),
         effective_user=user,
         effective_chat=None,
         effective_message=None,
@@ -490,15 +492,23 @@ async def test_delayed_inline_color_after_button_is_ignored_even_during_another_
     red = context.bot.send_message.await_args.kwargs['reply_markup'].inline_keyboard[1][
         0
     ]
-    stale = _chosen(current.user, (await _inline_colors(current))[1].id)
+    stale_id = (await _inline_colors(current))[1].id
     await bot.choose_color(_tap_color(current, red), context)
     await bot.drain_background_tasks()
 
     async def check_stale():
         context.bot.reset_mock()
         job = game.job
-        await bot.process_result(stale, context)
+        await bot.process_result(_chosen(current.user, stale_id), context)
         assert not context.bot.method_calls
+        # A message with a button can be edited, so the chat does not keep
+        # a color that was never played.
+        await bot.process_result(_chosen(current.user, stale_id, 'inline1'), context)
+        await bot.drain_background_tasks()
+        context.bot.edit_message_text.assert_awaited_once_with(
+            text='This color choice has expired.', inline_message_id='inline1'
+        )
+        assert len(context.bot.method_calls) == 1
         assert game.job is job
 
     await check_stale()

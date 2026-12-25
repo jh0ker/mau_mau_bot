@@ -1606,8 +1606,20 @@ async def process_result(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
     if anti_cheat != player.anti_cheat:
         # A color button can finish the choice while its inline list is
-        # still open. Keep the counter check, but discard old colors quietly.
+        # still open, so an old color is not a cheat attempt. Its message is
+        # already in the chat and can only be edited if it has a button.
         if anti_cheat < player.anti_cheat and base_id.partition('@')[0] in c.COLORS:
+            if chosen.inline_message_id is not None:
+                fire_and_forget(
+                    safe_call(
+                        context.bot.edit_message_text(
+                            text=__(
+                                "This color choice has expired.", multi=game.translate
+                            ),
+                            inline_message_id=chosen.inline_message_id,
+                        )
+                    )
+                )
             return
         logger.info("%s: cheat attempt by %s", game, log_name(user))
         await send_async(
