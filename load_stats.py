@@ -16,14 +16,18 @@
 
 
 """Logs update counts, event loop lag, CPU, garbage collection, game count
-and memory at a fixed interval, to tell growing load apart from slowdown
-over uptime."""
+and memory at a fixed interval, to tell growing load apart from slowdown over
+uptime. A watchdog thread logs where the event loop
+is stuck when it stalls."""
 
 import asyncio
 import gc
 import logging
 import os
+import sys
+import threading
 import time
+import traceback
 from collections import Counter
 from typing import Any
 
@@ -37,11 +41,21 @@ logger = logging.getLogger(__name__)
 # The loop lag is how late a sleep of this many seconds wakes up.
 LAG_PROBE_SECONDS = 1.0
 
+# The watchdog reports a loop that has not run for this long. It polls, so a
+# stall that ends within one interval of the limit can go unreported.
+STALL_SECONDS = 0.5
+WATCHDOG_INTERVAL = 0.1
+# When the loop last ran, when the watchdog's current wait began, and the
+# loop's longest gap within that wait.
+heartbeat = {'last': 0.0, 'wait_start': 0.0, 'longest_gap': 0.0}
+
 update_counts: Counter[str] = Counter()
 # Collections of every generation: Python 3.14 numbers them differently.
 gc_stats = {'runs': 0, 'total': 0.0, 'max': 0.0}
 _gc_start: float | None = None
 _task: asyncio.Task[None] | None = None
+_beat_task: asyncio.Task[None] | None = None
+_watchdog_stop: threading.Event | None = None
 
 
 def gc_callback(phase: str, info: dict[str, int]) -> None:
@@ -128,6 +142,61 @@ async def _run(interval: float) -> None:
             cpu_start = cpu_now
 
 
+def _stack(thread_id: int) -> str:
+    frame = sys._current_frames().get(thread_id)
+    return ''.join(traceback.format_stack(frame)) if frame else 'thread is gone'
+
+
+async def _beat() -> None:
+    """Record that the event loop runs, for the watchdog."""
+    while True:
+        now = time.monotonic()
+        gap = now - max(heartbeat['last'], heartbeat['wait_start'])
+        heartbeat['longest_gap'] = max(heartbeat['longest_gap'], gap)
+        heartbeat['last'] = now
+        await asyncio.sleep(WATCHDOG_INTERVAL)
+
+
+def _watch(loop_thread: int, stop: threading.Event) -> None:
+    """Log the event loop's stack when its heartbeat stops.
+
+    If this thread stood still as well, the loop's code need not be at fault.
+    If only this thread did, nothing is wrong with the loop.
+    """
+    stalled_since: float | None = None
+    while True:
+        start = time.monotonic()
+        heartbeat.update(wait_start=start, longest_gap=0.0)
+        if stop.wait(WATCHDOG_INTERVAL):
+            return
+        now = time.monotonic()
+        silent = now - heartbeat['last']
+        gap = max(heartbeat['longest_gap'], now - max(heartbeat['last'], start))
+        both_stopped = min(now - start, gap)
+
+        if both_stopped >= STALL_SECONDS:
+            stack = _stack(loop_thread)
+            logger.warning(
+                "Neither the event loop nor the watchdog ran for %.1f s: the"
+                " server was paused or overloaded, or garbage collection or C"
+                " code held the GIL. The event loop is now at:\n%s",
+                both_stopped,
+                stack,
+            )
+        elif silent >= STALL_SECONDS:
+            if stalled_since is None:
+                stalled_since = heartbeat['last']
+                stack = _stack(loop_thread)
+                logger.warning(
+                    "Event loop blocked for %.1f s so far, at:\n%s", silent, stack
+                )
+        elif stalled_since is not None:
+            logger.warning(
+                "Event loop runs again after about %.1f s", now - stalled_since
+            )
+            stalled_since = None
+
+
 def register(
     application: Application[Any, Any, Any, Any, Any, Any], interval: float
 ) -> None:
@@ -137,15 +206,30 @@ def register(
 
 
 def start(interval: float) -> None:
-    """Start the report task. Needs the running event loop."""
-    global _task
+    """Start the report task and the watchdog. Needs the running event loop."""
+    global _task, _beat_task, _watchdog_stop
     if interval > 0 and _task is None:
         gc.callbacks.append(gc_callback)
         _task = asyncio.create_task(_run(interval), name='load_stats')
+        heartbeat['last'] = time.monotonic()
+        _beat_task = asyncio.create_task(_beat(), name='heartbeat')
+        _watchdog_stop = threading.Event()
+        threading.Thread(
+            target=_watch,
+            args=(threading.get_ident(), _watchdog_stop),
+            name='stall_watchdog',
+            daemon=True,
+        ).start()
 
 
 def stop() -> None:
-    global _task
+    global _task, _beat_task, _watchdog_stop
+    if _watchdog_stop is not None:
+        _watchdog_stop.set()
+        _watchdog_stop = None
+    if _beat_task is not None:
+        _beat_task.cancel()
+        _beat_task = None
     if _task is not None:
         _task.cancel()
         _task = None

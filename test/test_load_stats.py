@@ -3,6 +3,8 @@
 import asyncio
 import gc
 import logging
+import threading
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -84,3 +86,78 @@ def test_zero_interval_disables():
     load_stats.stop()
     load_stats.start(0)
     assert load_stats._task is None
+
+
+@pytest.fixture
+def quick_watchdog(monkeypatch):
+    monkeypatch.setattr(load_stats, 'STALL_SECONDS', 0.1)
+    monkeypatch.setattr(load_stats, 'WATCHDOG_INTERVAL', 0.02)
+
+
+def block_the_loop():
+    time.sleep(0.5)
+
+
+@pytest.mark.asyncio
+async def test_watchdog_logs_where_the_loop_is_blocked(quick_watchdog, caplog):
+    load_stats.start(60)
+    try:
+        await asyncio.sleep(0.05)
+        block_the_loop()
+        await asyncio.sleep(0.2)
+    finally:
+        load_stats.stop()
+
+    blocked = [r for r in caplog.messages if r.startswith('Event loop blocked')]
+    assert any('in block_the_loop' in message for message in blocked)
+    assert 'Event loop runs again after' in caplog.text
+
+
+class LateWakeup:
+    """Stands in for the stop event: one wait that ends late, then a stop."""
+
+    def __init__(self, late):
+        self.late = late
+        self.calls = 0
+
+    def wait(self, timeout):
+        self.calls += 1
+        if self.calls == 1:
+            time.sleep(timeout + self.late)
+        return self.calls > 1
+
+
+@pytest.mark.asyncio
+async def test_watchdog_tells_a_paused_process_from_a_blocked_loop(
+    quick_watchdog, caplog
+):
+    # Running on the loop's own thread, a late wait stops both.
+    load_stats.heartbeat['last'] = time.monotonic()
+    load_stats._watch(threading.get_ident(), LateWakeup(0.3))
+
+    (message,) = caplog.messages
+    assert message.startswith('Neither the event loop nor the watchdog ran for ')
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('earlier_stall', [0, 5])
+async def test_a_late_watchdog_alone_is_not_reported(earlier_stall, caplog):
+    load_stats.heartbeat['last'] = time.monotonic() - earlier_stall
+    beat = asyncio.create_task(load_stats._beat())
+    try:
+        await asyncio.to_thread(
+            load_stats._watch, threading.get_ident(), LateWakeup(0.7)
+        )
+    finally:
+        beat.cancel()
+
+    assert caplog.messages == []
+
+
+@pytest.mark.asyncio
+async def test_watchdog_thread_ends_with_the_stats():
+    load_stats.start(60)
+    (thread,) = [t for t in threading.enumerate() if t.name == 'stall_watchdog']
+    load_stats.stop()
+    await asyncio.to_thread(thread.join, 5)
+    assert not thread.is_alive()
