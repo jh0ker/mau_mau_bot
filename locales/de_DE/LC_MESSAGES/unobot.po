@@ -303,7 +303,7 @@ msgstr "{name}, du bist dran!"
 
 #, python-brace-format
 msgid "{name}, play or pass!"
-msgstr "{name}, spielen oder passen!"
+msgstr "{name}, spiele oder passe!"
 
 #, python-brace-format
 msgid "{name}, choose a color!"
