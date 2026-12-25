@@ -567,6 +567,7 @@ async def join_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
     except DeckEmptyError:
         game = _game_in_chat(chat.id, thread_id)
+        logger.info("%s: %s could not join, no more cards", game, log_name(user))
         await send_async(
             context.bot,
             chat.id,
@@ -1612,7 +1613,16 @@ async def process_result(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         # A color button can finish the choice while its inline list is
         # still open, so an old color is not a cheat attempt. Its message is
         # already in the chat and can only be edited if it has a button.
-        if anti_cheat < player.anti_cheat and base_id.partition('@')[0] in c.COLORS:
+        action = base_id.partition('@')[0]
+        if anti_cheat < player.anti_cheat and action in c.COLORS:
+            logger.info(
+                "%s: ignoring late color %s by %s, counter %d instead of %d",
+                game,
+                action,
+                log_name(user),
+                anti_cheat,
+                player.anti_cheat,
+            )
             if chosen.inline_message_id is not None:
                 fire_and_forget(
                     safe_call(
@@ -1625,7 +1635,14 @@ async def process_result(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                     )
                 )
             return
-        logger.info("%s: cheat attempt by %s", game, log_name(user))
+        logger.info(
+            "%s: cheat attempt by %s, %s with counter %d instead of %d",
+            game,
+            log_name(user),
+            action,
+            anti_cheat,
+            player.anti_cheat,
+        )
         await send_async(
             context.bot,
             chat.id,

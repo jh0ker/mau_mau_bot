@@ -144,6 +144,7 @@ def random_color_messages(game: Game, was_choosing: bool) -> list[str]:
     if not was_choosing:
         return []
     assert game.last_card is not None and game.last_card.color is not None
+    logger.info("%s: no color chosen, picked %s", game, game.last_card.color)
     return [
         __(
             "No color was chosen, so I picked {color}.",
@@ -153,6 +154,7 @@ def random_color_messages(game: Game, was_choosing: bool) -> list[str]:
 
 
 def no_cards_message(game: Game) -> str:
+    logger.info("%s: no more cards, %d decks in play", game, game.deck.decks)
     return __(
         "There are no more cards in the deck. This game already uses the "
         "maximum of {max_decks} decks.",
@@ -206,7 +208,7 @@ def do_skip(player: Player) -> list[str]:
         try:
             skipped_player.draw()
         except DeckEmptyError:
-            pass
+            logger.info("%s: no more cards, %d decks in play", game, game.deck.decks)
         game.draw_counter += pending
 
         game.turn()
@@ -348,6 +350,13 @@ def do_call_bluff(player: Player) -> list[str]:
     assert target is not None
     decks_before = game.deck.decks
     messages: list[str] = []
+    logger.info(
+        "%s: %s called the bluff of %s, who %s",
+        game,
+        log_name(player.user),
+        log_name(target.user),
+        'bluffed' if target.bluffing else "didn't bluff",
+    )
 
     if target.bluffing:
         messages.append(

@@ -18,6 +18,7 @@
 """Chosen inline results only act when they are a legal move right now."""
 
 import asyncio
+import logging
 from collections import Counter
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -31,6 +32,7 @@ import bot
 import card as c
 import load_stats
 import settings
+from errors import DeckEmptyError
 from internationalization import user_locale_code
 from shared_vars import gm
 from user_setting import UserSetting, user_bot_stickers
@@ -1357,6 +1359,49 @@ async def test_sticker_setting_is_counted_when_it_changes(sticker_users, feature
     assert features == {'bot stickers on': 1}
     await _toggle_stickers(user)
     assert features == {'bot stickers on': 1, 'bot stickers off': 1}
+
+
+@pytest.mark.asyncio
+async def test_outdated_results_are_logged_with_both_counters(caplog):
+    game = _started_game(_user(1), _user(2))
+    current = game.current_player
+    current.anti_cheat = 3
+    with caplog.at_level(logging.INFO, logger='bot'):
+        for action in ('draw@2', 'r@2'):
+            stale = f'{game.id}:{action}:1'
+            await bot.process_result(_chosen(current.user, stale), _context())
+
+    cheat, late = caplog.messages
+    assert 'cheat attempt by' in cheat
+    assert cheat.endswith('draw with counter 1 instead of 3')
+    assert 'ignoring late color r by' in late
+    assert late.endswith('counter 1 instead of 3')
+
+
+@pytest.mark.asyncio
+async def test_bluff_random_color_and_empty_deck_are_logged(monkeypatch, caplog):
+    game = _started_game(_user(1), _user(2), _user(3))
+    bluffer = await _bluffed_draw_four(game)
+    caller = game.current_player
+
+    def no_cards():
+        raise DeckEmptyError
+
+    monkeypatch.setattr(game.deck, 'draw', no_cards)
+    with caplog.at_level(logging.INFO, logger='actions'):
+        await _act(caller, 'call_bluff')
+        game.last_card = c.Card(c.RED, '5')
+        current = game.current_player
+        current.cards = [c.from_str(c.CHOOSE), c.Card(c.BLUE, '2'), c.Card(c.RED, '1')]
+        await _act(current, c.CHOOSE)
+        await bot.skip_player(_message_update(current.user), _context())
+
+    called, empty, empty_skip, _skipped, picked = caplog.messages
+    assert called.endswith(
+        f'called the bluff of {bot.log_name(bluffer.user)}, who bluffed'
+    )
+    assert 'no more cards' in empty and 'no more cards' in empty_skip
+    assert 'no color chosen, picked ' in picked
 
 
 @pytest.mark.asyncio
