@@ -32,7 +32,7 @@ class UserSetting(db.Entity):
     games_played: int | None = Optional(int, default=0)  # Games completed
     cards_played: int | None = Optional(int, default=0)  # Cards played in total
     use_keyboards: bool | None = Optional(bool, default=False)  # Unused
-    bot_stickers: bool | None = Optional(bool, default=False)
+    bot_stickers: bool | None = Optional(bool)  # None until the user chooses
 
 
 @lru_cache(maxsize=10_000)

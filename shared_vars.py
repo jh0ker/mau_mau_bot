@@ -30,9 +30,16 @@ from uno_update_processor import UnoUpdateProcessor
 db.bind('sqlite', os.getenv('UNO_DB', 'uno.sqlite3'), create_db=True)
 # Pony creates missing tables but doesn't add columns to existing ones.
 with db_session:
-    columns = {row[1] for row in db.execute('PRAGMA table_info(UserSetting)')}
-    if columns and 'bot_stickers' not in columns:
-        db.execute('ALTER TABLE UserSetting ADD COLUMN bot_stickers BOOLEAN DEFAULT 0')
+    defaults = {r[1]: r[4] for r in db.execute('PRAGMA table_info(UserSetting)')}
+    if defaults and 'bot_stickers' not in defaults:
+        db.execute('ALTER TABLE UserSetting ADD COLUMN bot_stickers BOOLEAN')
+    # Pony omits None from an INSERT, so a DEFAULT 0 would store "no choice" as
+    # "off". SQLite can't drop a default, so replace the column and keep the 1s.
+    elif defaults.get('bot_stickers') is not None:
+        db.execute('ALTER TABLE UserSetting RENAME COLUMN bot_stickers TO old_stickers')
+        db.execute('ALTER TABLE UserSetting ADD COLUMN bot_stickers BOOLEAN')
+        db.execute('UPDATE UserSetting SET bot_stickers = 1 WHERE old_stickers = 1')
+        db.execute('ALTER TABLE UserSetting DROP COLUMN old_stickers')
 db.generate_mapping(create_tables=True)
 
 gm = GameManager()

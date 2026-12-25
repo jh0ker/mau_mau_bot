@@ -1352,6 +1352,24 @@ async def test_colors_are_counted_by_button_and_list(features):
 
 
 @pytest.mark.asyncio
+async def test_sticker_setting_is_unset_until_the_user_chooses(sticker_users):
+    user = sticker_users[0]
+
+    def stored():
+        with db_session:
+            return UserSetting.get(id=user.id).bot_stickers
+
+    with db_session:
+        UserSetting(id=user.id)
+    assert stored() is None
+    assert user_bot_stickers(user.id) is False
+    await _toggle_stickers(user)
+    assert stored() is True
+    await _toggle_stickers(user)
+    assert stored() is False
+
+
+@pytest.mark.asyncio
 async def test_sticker_setting_is_counted_when_it_changes(sticker_users, features):
     user = sticker_users[0]
     await _toggle_stickers(user)
