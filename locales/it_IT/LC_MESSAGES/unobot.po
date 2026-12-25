@@ -43,7 +43,7 @@ msgid ""
 "you <b>can not play</b> at the moment. Tap an option to execute the selected "
 "action.\n"
 "Players can join the game at any time. To leave a game, use /leave. If a "
-"player takes more than 90 seconds to play, you can use /skip to skip that "
+"player takes more than {time} seconds to play, you can use /skip to skip that "
 "player.\n"
 "\n"
 "<b>Language</b> and other settings: /settings\n"
@@ -75,7 +75,7 @@ msgstr ""
 "<b>carte in grigio</b> sono quelle che <b>non puoi giocare</b> al momento. "
 "Premi un'opzione per eseguire l'azione selezionata.\n"
 "I giocatori possono unirsi alla partita in qualsiasi momento. Per lasciare "
-"la partita, usa /leave. Se un giocatore impiega più di 90 secondi a giocare, "
+"la partita, usa /leave. Se un giocatore impiega più di {time} secondi a giocare, "
 "puoi usare /skip per saltare il turno di quel giocatore.\n"
 "\n"
 "<b>Lingua</b> e altre opzioni: /settings\n"
@@ -290,8 +290,8 @@ msgstr "Prossimo giocatore: {name}"
 
 #: bot.py:572
 #, python-format
-msgid "Waiting time for {name} has been reset to 90 seconds"
-msgstr "Il tempo di attesa per {name} è stato reimpostato a 90 secondi"
+msgid "Waiting time for {name} has been reset to {time} seconds"
+msgstr "Il tempo di attesa per {name} è stato reimpostato a {time} secondi"
 
 #, python-brace-format
 msgid "{name}, choose a color!"

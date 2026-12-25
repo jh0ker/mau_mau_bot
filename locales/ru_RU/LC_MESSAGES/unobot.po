@@ -46,7 +46,7 @@ msgid "Follow these steps:\n"
 "you <b>can not play</b> at the moment. Tap an option to execute the selected "
 "action.\n"
 "Players can join the game at any time. To leave a game, use /leave. If a "
-"player takes more than 90 seconds to play, you can use /skip to skip that "
+"player takes more than {time} seconds to play, you can use /skip to skip that "
 "player. "
 "Use /notify_me to receive a private message when a new game is started.\n"
 "\n"
@@ -79,7 +79,7 @@ msgstr ""
 "состояния игры. Вы не можете выбрать <b>серые карточки</b>. "
 "Нажмите на доступную кнопку для осуществления выбранного действия. \n "
 "Присоединиться к игре можно в любой момент. Выйти из партии можно с помощью "
-"команды /leave. Если игрок затратил больше 90 секунд на ход, его ход можно пропустить "
+"команды /leave. Если игрок затратил больше {time} секунд на ход, его ход можно пропустить "
 "командой /skip. "
 "Используйте /notify_me для получения приватного сообщения о начале новой партии.\n"
 "\n"
@@ -294,8 +294,8 @@ msgstr "Следующий игрок: {name}"
 
 #: bot.py:572
 #, python-format
-msgid "Waiting time for {name} has been reset to 90 seconds"
-msgstr "Время на ход для {name} было сброшено до 90 секунд."
+msgid "Waiting time for {name} has been reset to {time} seconds"
+msgstr "Время на ход для {name} было сброшено до {time} секунд."
 
 #, python-brace-format
 msgid "{name}, choose a color!"

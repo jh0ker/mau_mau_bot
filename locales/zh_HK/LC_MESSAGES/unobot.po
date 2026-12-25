@@ -43,7 +43,7 @@ msgid ""
 "you <b>can not play</b> at the moment. Tap an option to execute the selected "
 "action.\n"
 "Players can join the game at any time. To leave a game, use /leave. If a "
-"player takes more than 90 seconds to play, you can use /skip to skip that "
+"player takes more than {time} seconds to play, you can use /skip to skip that "
 "player.\n"
 "\n"
 "<b>Language</b> and other settings: /settings\n"
@@ -70,7 +70,7 @@ msgstr ""
 "<code>via @unobot</code>。之後你會見到你嘅手牌或者其他選項例如抽牌, 同埋"
 "<b>?</b>睇玩家狀態。但<b>灰咗嘅牌</b>就係<b>你出唔到嘅牌</b>,  請揀選其中一個"
 "選項。\n"
-"玩家可以喺任何時間加入, 如果想離開, 請打/leave。如果有個玩家90秒內都冇出牌嘅"
+"玩家可以喺任何時間加入, 如果想離開, 請打/leave。如果有個玩家{time}秒內都冇出牌嘅"
 "話, 你可以用 /skip skip咗佢\n"
 "\n"
 "<b>語言</b>同埋其他設定: /settings\n"
@@ -268,8 +268,8 @@ msgstr "下一個: {name}"
 
 #: bot.py:572
 #, python-format
-msgid "Waiting time for {name} has been reset to 90 seconds"
-msgstr "Skip {name}嘅時間已經reset咗去90秒"
+msgid "Waiting time for {name} has been reset to {time} seconds"
+msgstr "Skip {name}嘅時間已經reset咗去{time}秒"
 
 #, python-brace-format
 msgid "{name}, choose a color!"

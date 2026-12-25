@@ -41,7 +41,7 @@ msgid ""
 "<b>greyed out cards</b> are those you <b>can not play</b> at the moment. Tap an option to "
 "execute the selected action.\n"
 "Players can join the game at any time. To leave a game, use /leave. If a player takes more "
-"than 90 seconds to play, you can use /skip to skip that player. Use /notify_me to receive "
+"than {time} seconds to play, you can use /skip to skip that player. Use /notify_me to receive "
 "a private message when a new game is started.\n"
 "\n"
 "<b>Language</b> and other settings: /settings\n"
@@ -68,7 +68,7 @@ msgstr ""
 "partida atual. As <b> cartas acizentadas</b> são as que você <b>não pode jogar</b> no "
 "momento. Toque em uma das opções para executar a ação desejada.\n"
 "Jogadores podem entrar na partida a qualquer momento. Para sair do jogo, use /leave. Se um "
-"jogador levar mais de 90 segundos para jogar, você pode usar /skip para pular a vez deste "
+"jogador levar mais de {time} segundos para jogar, você pode usar /skip para pular a vez deste "
 "jogador. Use /notify_me para receber uma mensagem privada quando uma nova partida for "
 "iniciada no grupo.\n"
 "\n"
@@ -281,8 +281,8 @@ msgstr "Próximo jogador: {name}"
 
 #: bot.py:572
 #, python-format
-msgid "Waiting time for {name} has been reset to 90 seconds"
-msgstr "O tempo de espera para {name} foi reiniciado para 90 segundos"
+msgid "Waiting time for {name} has been reset to {time} seconds"
+msgstr "O tempo de espera para {name} foi reiniciado para {time} segundos"
 
 #, python-brace-format
 msgid "{name}, choose a color!"

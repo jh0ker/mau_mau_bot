@@ -46,7 +46,7 @@ msgid ""
 "you <b>can not play</b> at the moment. Tap an option to execute the selected "
 "action.\n"
 "Players can join the game at any time. To leave a game, use /leave. If a "
-"player takes more than 90 seconds to play, you can use /skip to skip that "
+"player takes more than {time} seconds to play, you can use /skip to skip that "
 "player.\n"
 "\n"
 "<b>Language</b> and other settings: /settings\n"
@@ -79,7 +79,7 @@ msgstr ""
 "<b>tidak dapat dimainkan</b>. Pilih gambar untuk melakukan aksi seperti "
 "memilih  kartu atau melihat status permainan.\n"
 "Pemain dapat bergabung ke dalam permainan kapan saja. Untuk meinggalkan "
-"permainan, gunakan /leave.Apabila seorang pemain melebihi 90 detik dalam "
+"permainan, gunakan /leave.Apabila seorang pemain melebihi {time} detik dalam "
 "memilih kartu, kamu bisa menggunakna /skip to melompatipemain tersebut.\n"
 "\n"
 "<b>Bahasa</b> dan pengaturan lainnya: /settings\n"
@@ -293,8 +293,8 @@ msgstr "Pemain berikutnya: {name}"
 
 #: bot.py:572
 #, python-format
-msgid "Waiting time for {name} has been reset to 90 seconds"
-msgstr "Waktu tunggu terhadap {name} telah dikembalikan menjadi 90 detik"
+msgid "Waiting time for {name} has been reset to {time} seconds"
+msgstr "Waktu tunggu terhadap {name} telah dikembalikan menjadi {time} detik"
 
 #, python-brace-format
 msgid "{name}, choose a color!"

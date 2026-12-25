@@ -19,6 +19,7 @@ from telegram import Update
 from telegram.constants import ParseMode
 from telegram.ext import CommandHandler, ContextTypes, filters
 
+from config import WAITING_TIME
 from internationalization import _, user_locale
 from promotions import send_promotion
 from shared_vars import application
@@ -47,7 +48,7 @@ async def help_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         "<b>can not play</b> at the moment. Tap an option to execute "
         "the selected action.\n"
         "Players can join the game at any time. To leave a game, "
-        "use /leave. If a player takes more than 90 seconds to play, "
+        "use /leave. If a player takes more than {time} seconds to play, "
         "you can use /skip to skip that player. Use /notify_me to "
         "receive a private message when a new game is started.\n\n"
         "<b>Language</b> and other settings: /settings\n"
@@ -68,7 +69,7 @@ async def help_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         "rate me</a>, join the "
         "<a href=\"https://telegram.me/unobotnews\">update channel</a>"
         " and buy an UNO card game."
-    )
+    ).format(time=WAITING_TIME)
 
     await send_async(
         context.bot,

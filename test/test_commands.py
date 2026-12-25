@@ -473,6 +473,26 @@ async def test_help_logs_a_refused_send(monkeypatch, caplog):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    'lang, expected', [('en_US', 'more than 45 seconds'), ('de_DE', 'als 45 Sekunden')]
+)
+async def test_help_names_the_configured_waiting_time(monkeypatch, lang, expected):
+    async def no_promotion(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(simple_commands, 'send_promotion', no_promotion)
+    monkeypatch.setattr(simple_commands, 'WAITING_TIME', 45)
+    monkeypatch.setattr(internationalization, 'user_locale_code', lambda _id: lang)
+    context = SimpleNamespace(bot=FakeBot())
+    update = _message_update(_user(2))
+    update.message.chat_id = CHAT.id
+
+    await simple_commands.help_handler(update, context)
+
+    assert expected in context.bot.sent[0]
+
+
+@pytest.mark.asyncio
 async def test_select_game_survives_a_deleted_game_list():
     user = _user(5)
     _lobby(user)
